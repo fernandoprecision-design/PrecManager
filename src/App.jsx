@@ -769,6 +769,9 @@ function AdminDashboard({ userProfile, onLogout }) {
   // Filtros
   const [filtroEmpresa, setFiltroEmpresa] = useState('');
   const [buscaHistorico, setBuscaHistorico] = useState('');
+  const [buscaLogs, setBuscaLogs] = useState('');
+  const [agruparLogsPor, setAgruparLogsPor] = useState('NENHUM');
+  const [gruposLogsExpandidos, setGruposLogsExpandidos] = useState({});
 
   /* --- Limpeza Automática Silenciosa em Segundo Plano --- */
   const executarLimpezaAutomaticaSilenciosa = async (listaUsers, listaArqs, listaHist) => {
@@ -1540,6 +1543,47 @@ function AdminDashboard({ userProfile, onLogout }) {
       h.titulo?.toLowerCase().includes(buscaHistorico.toLowerCase()) ||
       h.usuariosLiberados?.toLowerCase().includes(buscaHistorico.toLowerCase())
   );
+
+  const logsFiltrados = logs.filter((log) => {
+    const termo = buscaLogs.toLowerCase();
+    if (!termo) return true;
+    const dataStr = log.baixadoEm?.seconds
+      ? new Date(log.baixadoEm.seconds * 1000).toLocaleString('pt-BR')
+      : '';
+    return (
+      (log.clienteNome || '').toLowerCase().includes(termo) ||
+      (log.empreendimentoNome || '').toLowerCase().includes(termo) ||
+      (log.arquivoNome || '').toLowerCase().includes(termo) ||
+      dataStr.toLowerCase().includes(termo)
+    );
+  });
+
+  const logsAgrupados = useMemo(() => {
+    if (agruparLogsPor === 'NENHUM') return [];
+    const mapa = {};
+    logsFiltrados.forEach((log) => {
+      let chave = 'Não identificado';
+      if (agruparLogsPor === 'CLIENTE') {
+        chave = log.clienteNome || 'Cliente não identificado';
+      } else if (agruparLogsPor === 'PROJETO') {
+        chave = log.empreendimentoNome || 'Projeto não identificado';
+      } else if (agruparLogsPor === 'ARQUIVO') {
+        chave = log.arquivoNome || 'Arquivo não identificado';
+      }
+      if (!mapa[chave]) mapa[chave] = [];
+      mapa[chave].push(log);
+    });
+    return Object.entries(mapa)
+      .map(([titulo, itens]) => ({ titulo, itens }))
+      .sort((a, b) => b.itens.length - a.itens.length || a.titulo.localeCompare(b.titulo, 'pt-BR'));
+  }, [logsFiltrados, agruparLogsPor]);
+
+  const toggleGrupoLog = (titulo) => {
+    setGruposLogsExpandidos((prev) => ({
+      ...prev,
+      [titulo]: prev[titulo] === false ? true : false,
+    }));
+  };
 
   const empreendimentosDaEmpresaSelecionada = empreendimentos.filter(
     (emp) => emp.empresaId === userEmpresaId
@@ -2613,48 +2657,193 @@ function AdminDashboard({ userProfile, onLogout }) {
                 </div>
               )}
 
-              {/* ABA 7: PROTOCOLO DE DOWNLOADS */}
+              {/* ABA 7: PROTOCOLO DE DOWNLOADS (COM PESQUISA E AGRUPAMENTO) */}
               {activeTab === 'logs' && (
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                  <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                    <h2 className="text-sm font-bold text-slate-800">
-                      Registro Oficial de Recebimento de Arquivos • Grupo Precision
-                    </h2>
-                    <span className="text-xs text-slate-500">Total: {logs.length} downloads</span>
+                <div className="space-y-4">
+                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">
+                        Registro Oficial de Recebimento de Arquivos • Grupo Precision
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Exibindo {logsFiltrados.length} de {logs.length} download(s) registrado(s)
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                      <div className="relative sm:w-72">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={buscaLogs}
+                          onChange={(e) => setBuscaLogs(e.target.value)}
+                          placeholder="Buscar cliente, projeto, arquivo, data..."
+                          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <label className="text-xs font-semibold text-slate-600 shrink-0">
+                          Agrupar por:
+                        </label>
+                        <select
+                          value={agruparLogsPor}
+                          onChange={(e) => {
+                            setAgruparLogsPor(e.target.value);
+                            setGruposLogsExpandidos({});
+                          }}
+                          className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        >
+                          <option value="NENHUM">Lista Cronológica (Sem agrupar)</option>
+                          <option value="CLIENTE">Cliente / Usuário</option>
+                          <option value="PROJETO">Empreendimento / Projeto</option>
+                          <option value="ARQUIVO">Arquivo Baixado</option>
+                        </select>
+                      </div>
+                    </div>
                   </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase bg-white">
-                          <th className="py-3 px-4">Data / Hora</th>
-                          <th className="py-3 px-4">Empresa / Usuário</th>
-                          <th className="py-3 px-4">Empreendimento</th>
-                          <th className="py-3 px-4">Arquivo Baixado</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 text-sm">
-                        {logs.map((log) => {
-                          const dataFormatada = log.baixadoEm?.seconds
-                            ? new Date(log.baixadoEm.seconds * 1000).toLocaleString('pt-BR')
-                            : 'Registrado';
-                          return (
-                            <tr key={log.id} className="hover:bg-slate-50">
-                              <td className="py-3 px-4 text-xs font-mono text-slate-600">
-                                {dataFormatada}
-                              </td>
-                              <td className="py-3 px-4 font-medium text-slate-900">
-                                {log.clienteNome}
-                              </td>
-                              <td className="py-3 px-4 text-slate-600">{log.empreendimentoNome}</td>
-                              <td className="py-3 px-4 text-blue-700 font-medium">
-                                {log.arquivoNome}
-                              </td>
+
+                  {logsFiltrados.length === 0 ? (
+                    <div className="bg-white p-12 rounded-xl border border-slate-200 text-center space-y-2">
+                      <CheckCircle2 className="w-8 h-8 text-slate-400 mx-auto" />
+                      <p className="text-sm font-semibold text-slate-700">
+                        Nenhum registro de download encontrado
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Tente limpar o campo de busca ou alterar o critério de pesquisa.
+                      </p>
+                    </div>
+                  ) : agruparLogsPor === 'NENHUM' ? (
+                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase bg-slate-50">
+                              <th className="py-3.5 px-4">Data / Hora</th>
+                              <th className="py-3.5 px-4">Empresa / Usuário</th>
+                              <th className="py-3.5 px-4">Empreendimento</th>
+                              <th className="py-3.5 px-4">Arquivo Baixado</th>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 text-sm">
+                            {logsFiltrados.map((log) => {
+                              const dataFormatada = log.baixadoEm?.seconds
+                                ? new Date(log.baixadoEm.seconds * 1000).toLocaleString('pt-BR')
+                                : 'Registrado';
+                              return (
+                                <tr key={log.id} className="hover:bg-slate-50">
+                                  <td className="py-3 px-4 text-xs font-mono text-slate-600">
+                                    {dataFormatada}
+                                  </td>
+                                  <td className="py-3 px-4 font-medium text-slate-900">
+                                    {log.clienteNome}
+                                  </td>
+                                  <td className="py-3 px-4 text-slate-600">
+                                    {log.empreendimentoNome}
+                                  </td>
+                                  <td className="py-3 px-4 text-blue-700 font-medium">
+                                    {log.arquivoNome}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {logsAgrupados.map((grupo) => {
+                        const aberto = gruposLogsExpandidos[grupo.titulo] !== false;
+                        const IconeGrupo =
+                          agruparLogsPor === 'CLIENTE'
+                            ? Building2
+                            : agruparLogsPor === 'PROJETO'
+                            ? FolderKanban
+                            : FileText;
+
+                        return (
+                          <div
+                            key={grupo.titulo}
+                            className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => toggleGrupoLog(grupo.titulo)}
+                              className="w-full px-5 py-3.5 bg-slate-50 hover:bg-slate-100/80 border-b border-slate-200 flex items-center justify-between gap-3 text-left transition"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {aberto ? (
+                                  <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                                ) : (
+                                  <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                                )}
+                                <IconeGrupo className="w-4 h-4 text-blue-600 shrink-0" />
+                                <span className="font-bold text-sm text-slate-900 truncate">
+                                  {grupo.titulo}
+                                </span>
+                              </div>
+                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 shrink-0">
+                                {grupo.itens.length} download(s)
+                              </span>
+                            </button>
+
+                            {aberto && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                  <thead>
+                                    <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-400 uppercase bg-white">
+                                      <th className="py-2.5 px-5">Data / Hora</th>
+                                      {agruparLogsPor !== 'CLIENTE' && (
+                                        <th className="py-2.5 px-4">Empresa / Usuário</th>
+                                      )}
+                                      {agruparLogsPor !== 'PROJETO' && (
+                                        <th className="py-2.5 px-4">Empreendimento</th>
+                                      )}
+                                      {agruparLogsPor !== 'ARQUIVO' && (
+                                        <th className="py-2.5 px-4">Arquivo Baixado</th>
+                                      )}
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 text-sm">
+                                    {grupo.itens.map((log) => {
+                                      const dataFormatada = log.baixadoEm?.seconds
+                                        ? new Date(log.baixadoEm.seconds * 1000).toLocaleString(
+                                            'pt-BR'
+                                          )
+                                        : 'Registrado';
+                                      return (
+                                        <tr key={log.id} className="hover:bg-slate-50">
+                                          <td className="py-2.5 px-5 text-xs font-mono text-slate-600">
+                                            {dataFormatada}
+                                          </td>
+                                          {agruparLogsPor !== 'CLIENTE' && (
+                                            <td className="py-2.5 px-4 font-medium text-slate-900">
+                                              {log.clienteNome}
+                                            </td>
+                                          )}
+                                          {agruparLogsPor !== 'PROJETO' && (
+                                            <td className="py-2.5 px-4 text-slate-600">
+                                              {log.empreendimentoNome}
+                                            </td>
+                                          )}
+                                          {agruparLogsPor !== 'ARQUIVO' && (
+                                            <td className="py-2.5 px-4 text-blue-700 font-medium">
+                                              {log.arquivoNome}
+                                            </td>
+                                          )}
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </>
