@@ -79,15 +79,50 @@ const DISCIPLINAS_PADRAO = [
 ];
 
 /* ============================================================================
-   LOGOTIPO VETORIAL OFICIAL — GRUPO PRECISION
+   LOGOTIPO VETORIAL OFICIAL & FAVICON — GRUPO PRECISION
 ============================================================================ */
-function GrupoPrecisionLogo({ size = 'md', showText = true }) {
+
+const FAVICON_SVG = `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <rect width="200" height="200" rx="40" fill="#FFFFFF"/>
+  <path d="M 108 32 A 68 68 0 0 1 168 92 L 150 92 A 50 50 0 0 0 108 50 Z" fill="#7F091A" />
+  <path d="M 108 34 C 108 14, 138 14, 138 34 C 138 46, 126 52, 115 48" stroke="#7F091A" stroke-width="12" stroke-linecap="round" fill="none" />
+  <path d="M 168 108 A 68 68 0 0 1 108 168 L 108 150 A 50 50 0 0 0 150 108 Z" fill="#7F091A" />
+  <path d="M 166 108 C 186 108, 186 138, 166 138 C 154 138, 148 126, 152 115" stroke="#7F091A" stroke-width="12" stroke-linecap="round" fill="none" />
+  <path d="M 92 168 A 68 68 0 0 1 32 108 L 50 108 A 50 50 0 0 0 92 150 Z" fill="#7F091A" />
+  <path d="M 92 166 C 92 186, 62 186, 62 166 C 62 154, 74 148, 85 152" stroke="#7F091A" stroke-width="12" stroke-linecap="round" fill="none" />
+  <path d="M 32 92 A 68 68 0 0 1 92 32 L 92 50 A 50 50 0 0 0 50 92 Z" fill="#7F091A" />
+  <path d="M 34 92 C 14 92, 14 62, 34 62 C 46 62, 52 74, 48 85" stroke="#7F091A" stroke-width="12" stroke-linecap="round" fill="none" />
+  <path d="M 93 64 A 36 36 0 0 0 64 93 L 93 93 Z" fill="#383838" />
+  <path d="M 107 64 A 36 36 0 0 1 136 93 L 107 93 Z" fill="#383838" />
+  <path d="M 136 107 A 36 36 0 0 1 107 136 L 107 107 Z" fill="#383838" />
+  <path d="M 64 107 A 36 36 0 0 0 93 136 L 93 107 Z" fill="#383838" />
+  <rect x="93" y="58" width="14" height="84" fill="#FFFFFF" />
+  <rect x="58" y="93" width="84" height="14" fill="#FFFFFF" />
+  <circle cx="100" cy="100" r="10" fill="#7F091A" />
+</svg>`;
+
+function sincronizarIdentidadeAba() {
+  if (typeof document === 'undefined') return;
+  document.title = 'PrecManager | Grupo Precision';
+  const encoded = 'data:image/svg+xml,' + encodeURIComponent(FAVICON_SVG);
+  let link = document.querySelector("link[rel~='icon']");
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    document.head.appendChild(link);
+  }
+  link.type = 'image/svg+xml';
+  link.href = encoded;
+}
+
+function GrupoPrecisionLogo({ size = 'md', showText = true, variant = 'light' }) {
   const dimensions = size === 'lg' ? 'w-16 h-16' : size === 'sm' ? 'w-8 h-8' : 'w-10 h-10';
+  const isDark = variant === 'dark';
 
   return (
     <div className="inline-flex items-center gap-3 select-none">
       <div
-        className={`${dimensions} bg-white rounded-xl p-1.5 shadow-sm border border-slate-200/80 flex items-center justify-center shrink-0`}
+        className={`${dimensions} bg-white rounded-xl p-1.5 shadow-xs border border-stone-200 flex items-center justify-center shrink-0`}
       >
         <svg viewBox="0 0 200 200" className="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M 108 32 A 68 68 0 0 1 168 92 L 150 92 A 50 50 0 0 0 108 50 Z" fill="#7F091A" />
@@ -110,14 +145,14 @@ function GrupoPrecisionLogo({ size = 'md', showText = true }) {
 
       {showText && (
         <div className="leading-none">
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-bold text-lg tracking-tight text-white">
-              Prec<span className="text-blue-400">Manager</span>
+          <div className="flex items-baseline gap-1">
+            <span className={`font-bold text-[17px] tracking-tight ${isDark ? 'text-white' : 'text-zinc-900'}`}>
+              Prec<span className="text-[#7F091A]">Manager</span>
             </span>
           </div>
-          <div className="mt-1 flex items-center gap-1 text-[10px] font-bold tracking-[0.18em] uppercase text-slate-300">
+          <div className={`mt-1 flex items-center gap-1 text-[10px] font-bold tracking-[0.18em] uppercase ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
             <span>GRUPO</span>
-            <span className="text-rose-400">PRECISION</span>
+            <span className="text-[#7F091A]">PRECISION</span>
           </div>
         </div>
       )}
@@ -356,7 +391,7 @@ function VisaoGeral({ empresas, empreendimentos, arquivos, usuarios, logs, onIrP
                   {a.empresaNome} · {a.revisao} · publicado em {dataCurta(a.enviadoEm)}
                 </p>
               </div>
-              <button onClick={() => onIrPara('arquivos')} className="text-xs font-semibold text-blue-600 hover:underline shrink-0">
+              <button onClick={() => onIrPara('arquivos')} className="text-xs font-semibold text-[#7F091A] hover:underline shrink-0">
                 Notificar
               </button>
             </li>
@@ -437,6 +472,10 @@ function AppInner() {
   const [emailRecuperacao, setEmailRecuperacao] = useState('');
   const [enviandoReset, setEnviandoReset] = useState(false);
   const [mensagemReset, setMensagemReset] = useState('');
+
+  useEffect(() => {
+    sincronizarIdentidadeAba();
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -524,7 +563,7 @@ function AppInner() {
 
   if (loadingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
+      <div className="min-h-screen flex items-center justify-center bg-[#27272A] hover:bg-zinc-700 text-white">
         <div className="flex flex-col items-center gap-3">
           <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm text-slate-300 tracking-wide">Carregando PrecManager...</p>
@@ -535,18 +574,19 @@ function AppInner() {
 
   if (!user || !userProfile) {
     return (
-      <div className="min-h-screen flex flex-col justify-center items-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 px-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
-          <div className="bg-slate-900 px-8 py-8 text-center border-b border-slate-800 flex flex-col items-center">
+      <div className="min-h-screen flex flex-col justify-center items-center bg-[#F6F6F5] px-4 py-10">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-zinc-200/70 overflow-hidden border border-stone-200">
+          <div className="h-1.5 w-full bg-gradient-to-r from-[#7F091A] via-[#9E1428] to-[#383838]" />
+          <div className="bg-white px-8 pt-8 pb-6 text-center border-b border-stone-100 flex flex-col items-center">
             <GrupoPrecisionLogo size="lg" showText={false} />
-            <div className="mt-3 tracking-[0.22em] text-xs font-extrabold uppercase">
-              <span className="text-slate-300">GRUPO </span>
-              <span className="text-rose-500">PRECISION</span>
+            <div className="mt-3.5 tracking-[0.22em] text-[11px] font-extrabold uppercase">
+              <span className="text-zinc-600">GRUPO </span>
+              <span className="text-[#7F091A]">PRECISION</span>
             </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight mt-2">
-              Prec<span className="text-blue-400">Manager</span>
+            <h1 className="text-2xl font-bold text-zinc-900 tracking-tight mt-1.5">
+              Prec<span className="text-[#7F091A]">Manager</span>
             </h1>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-zinc-500 mt-1">
               Portal de Gestão e Entrega de Projetos de Engenharia
             </p>
           </div>
@@ -584,14 +624,14 @@ function AppInner() {
                   value={emailRecuperacao}
                   onChange={(e) => setEmailRecuperacao(e.target.value)}
                   placeholder="usuario@empresa.com.br"
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A] focus:border-transparent"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={enviandoReset}
-                className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold rounded-lg text-sm transition shadow-sm"
+                className="w-full py-2.5 px-4 bg-[#7F091A] hover:bg-[#630714] disabled:bg-[#7F091A]/50 text-white font-semibold rounded-lg text-sm transition shadow-sm"
               >
                 {enviandoReset ? 'Enviando link...' : 'Enviar Link de Redefinição'}
               </button>
@@ -603,7 +643,7 @@ function AppInner() {
                   setLoginError('');
                   setMensagemReset('');
                 }}
-                className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-600 transition pt-1"
+                className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#7F091A] transition pt-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Voltar para o Login
@@ -628,7 +668,7 @@ function AppInner() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="usuario@empresa.com.br"
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A] focus:border-transparent"
                 />
               </div>
 
@@ -645,7 +685,7 @@ function AppInner() {
                       setMensagemReset('');
                       setModoRecuperarSenha(true);
                     }}
-                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                    className="text-xs font-semibold text-[#7F091A] hover:text-[#630714] hover:underline"
                   >
                     Esqueci minha senha
                   </button>
@@ -656,14 +696,14 @@ function AppInner() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A] focus:border-transparent"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loggingIn}
-                className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold rounded-lg text-sm transition shadow-sm"
+                className="w-full py-2.5 px-4 bg-[#7F091A] hover:bg-[#630714] disabled:bg-[#7F091A]/50 text-white font-semibold rounded-lg text-sm transition shadow-sm"
               >
                 {loggingIn ? 'Autenticando...' : 'Acessar Plataforma'}
               </button>
@@ -1590,7 +1630,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-[#F6F6F5] flex">
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
@@ -1600,24 +1640,24 @@ function AdminDashboard({ userProfile, onLogout }) {
 
       {/* SIDEBAR ESQUERDA */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-slate-900 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ${
+        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-white text-zinc-700 flex flex-col border-r border-stone-200 transition-transform duration-200 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800 shrink-0">
-          <GrupoPrecisionLogo size="md" showText={true} />
+        <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200/80 shrink-0">
+          <GrupoPrecisionLogo size="md" showText={true} variant="light" />
           <button
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden text-slate-400 hover:text-white"
+            className="lg:hidden text-zinc-400 hover:text-zinc-800"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+        <nav className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6">
           {navGroups.map((group) => (
             <div key={group.title} className="space-y-1">
-              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+              <p className="px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400 mb-2">
                 {group.title}
               </p>
               {group.items.map((item) => {
@@ -1632,21 +1672,25 @@ function AdminDashboard({ userProfile, onLogout }) {
                     }}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${
                       active
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                        ? 'bg-[#7F091A] text-white shadow-xs'
+                        : 'text-zinc-600 hover:bg-stone-100 hover:text-zinc-900'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
-                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-zinc-400'}`} />
                       <span className="truncate">{item.label}</span>
                     </span>
-                    {item.count !== null && (<span
-                      className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
-                        active ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {item.count}
-                    </span>)}
+                    {item.count !== null && (
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-full font-semibold tabular-nums ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-stone-100 text-zinc-600'
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1654,16 +1698,16 @@ function AdminDashboard({ userProfile, onLogout }) {
           ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 bg-slate-950/40 shrink-0">
+        <div className="p-4 border-t border-stone-200/80 bg-[#F9F9F8] shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">{userProfile.nome}</p>
-              <p className="text-[11px] text-slate-400 truncate">Gestão • Grupo Precision</p>
+              <p className="text-xs font-bold text-zinc-900 truncate">{userProfile.nome}</p>
+              <p className="text-[11px] text-zinc-500 truncate">Gestão • Grupo Precision</p>
             </div>
             <button
               onClick={onLogout}
               title="Sair do sistema"
-              className="p-2 rounded-lg bg-slate-800 hover:bg-red-600/20 hover:text-red-400 text-slate-300 border border-slate-700 transition"
+              className="p-2 rounded-lg bg-white hover:bg-red-50 hover:text-[#7F091A] hover:border-red-200 text-zinc-500 border border-stone-200 transition"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -1715,7 +1759,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
                   <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm h-fit">
                     <h2 className="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
-                      <Upload className="w-5 h-5 text-blue-600" />
+                      <Upload className="w-5 h-5 text-[#7F091A]" />
                       Publicar Novo Arquivo
                     </h2>
 
@@ -1762,7 +1806,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                             <button
                               type="button"
                               onClick={() => setActiveTab('disciplinas')}
-                              className="text-[11px] font-semibold text-blue-600 hover:underline"
+                              className="text-[11px] font-semibold text-[#7F091A] hover:underline"
                             >
                               + Gerenciar
                             </button>
@@ -1804,14 +1848,14 @@ function AdminDashboard({ userProfile, onLogout }) {
                           type="file"
                           required
                           onChange={(e) => setUpFile(e.target.files[0])}
-                          className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border border-slate-200 rounded-lg p-1.5"
+                          className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#7F091A]/10 file:text-[#7F091A] hover:file:bg-[#7F091A]/15 border border-slate-200 rounded-lg p-1.5"
                         />
                       </div>
 
                       <button
                         type="submit"
                         disabled={uploading}
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2"
+                        className="w-full py-2.5 bg-[#7F091A] hover:bg-[#630714] disabled:bg-[#7F091A]/50 text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2"
                       >
                         <Upload className="w-4 h-4" />
                         {uploading ? 'Enviando arquivo...' : 'Disponibilizar para Equipe'}
@@ -1851,7 +1895,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                           >
                             <div className="space-y-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">
+                                <span className="text-xs font-bold px-2 py-0.5 rounded bg-[#7F091A]/10 text-[#7F091A]">
                                   {arq.revisao}
                                 </span>
                                 <BadgesArquivo arq={arq} vigente={vigentes.has(arq.id)} />
@@ -1921,13 +1965,13 @@ function AdminDashboard({ userProfile, onLogout }) {
                           value={buscaEmpresas}
                           onChange={(e) => setBuscaEmpresas(e.target.value)}
                           placeholder="Buscar empresa, CNPJ, contato..."
-                          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A]"
                         />
                       </div>
 
                       <button
                         onClick={abrirNovoCadastroEmpresa}
-                        className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition shadow-sm shrink-0"
+                        className="flex items-center justify-center gap-2 px-4 py-2 bg-[#7F091A] hover:bg-[#630714] text-white font-semibold rounded-lg text-xs transition shadow-sm shrink-0"
                       >
                         <Plus className="w-4 h-4" />
                         Nova Empresa
@@ -1988,7 +2032,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                   </td>
                                   <td className="py-3.5 px-4">
                                     <div className="flex items-center gap-2 text-xs">
-                                      <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">
+                                      <span className="px-2 py-0.5 rounded bg-[#7F091A]/8 text-[#7F091A] font-semibold">
                                         {qtdObras} obra(s)
                                       </span>
                                       <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
@@ -2008,7 +2052,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                       </button>
                                       <button
                                         onClick={() => abrirEdicaoEmpresa(emp)}
-                                        className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition"
+                                        className="p-1.5 rounded-lg text-[#7F091A] hover:bg-[#7F091A]/8 border border-transparent hover:border-stone-200 transition"
                                         title="Editar cadastro"
                                       >
                                         <Pencil className="w-4 h-4" />
@@ -2054,7 +2098,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                           value={buscaEmpreendimentos}
                           onChange={(e) => setBuscaEmpreendimentos(e.target.value)}
                           placeholder="Buscar obra, cliente, cidade..."
-                          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A]"
                         />
                       </div>
 
@@ -2070,7 +2114,7 @@ function AdminDashboard({ userProfile, onLogout }) {
 
                       <button
                         onClick={abrirNovoEmpreendimento}
-                        className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition shadow-sm shrink-0"
+                        className="flex items-center justify-center gap-2 px-4 py-2 bg-[#7F091A] hover:bg-[#630714] text-white font-semibold rounded-lg text-xs transition shadow-sm shrink-0"
                       >
                         <Plus className="w-4 h-4" />
                         Novo Empreendimento
@@ -2116,7 +2160,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                         setFiltroDiscDossie('TODAS');
                                         setDossieEmpModal(emp);
                                       }}
-                                      className="font-bold text-slate-900 hover:text-blue-600 text-left transition"
+                                      className="font-bold text-slate-900 hover:text-[#7F091A] text-left transition"
                                     >
                                       {emp.nomeObra}
                                     </button>
@@ -2132,7 +2176,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                       className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
                                         concluido
                                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                          : 'bg-blue-50 text-blue-700 border border-blue-200'
+                                          : 'bg-[#7F091A]/8 text-[#7F091A] border border-[#7F091A]/20'
                                       }`}
                                     >
                                       {emp.status}
@@ -2150,7 +2194,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                           setFiltroDiscDossie('TODAS');
                                           setDossieEmpModal(emp);
                                         }}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition shadow-xs"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#7F091A] hover:bg-[#630714] text-white transition shadow-xs"
                                         title="Ver arquivos disponibilizados neste empreendimento"
                                       >
                                         <FolderOpen className="w-3.5 h-3.5" />
@@ -2158,7 +2202,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                       </button>
                                       <button
                                         onClick={() => abrirEdicaoEmpreendimento(emp)}
-                                        className="p-1.5 rounded-lg text-slate-600 hover:bg-blue-50 hover:text-blue-600 border border-transparent hover:border-blue-200 transition"
+                                        className="p-1.5 rounded-lg text-slate-600 hover:bg-[#7F091A]/8 hover:text-[#7F091A] border border-transparent hover:border-stone-200 transition"
                                         title="Editar empreendimento"
                                       >
                                         <Pencil className="w-4 h-4" />
@@ -2188,7 +2232,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
                   <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm h-fit">
                     <h2 className="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
-                      <Plus className="w-5 h-5 text-blue-600" />
+                      <Plus className="w-5 h-5 text-[#7F091A]" />
                       Novo Usuário & Prazo
                     </h2>
                     <form onSubmit={handleCriarUsuario} className="space-y-4">
@@ -2270,9 +2314,9 @@ function AdminDashboard({ userProfile, onLogout }) {
                         />
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2.5">
+                      <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2.5">
                         <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wider">
-                          <CalendarClock className="w-4 h-4 text-blue-600" />
+                          <CalendarClock className="w-4 h-4 text-[#7F091A]" />
                           Prazo Limite de Acesso
                         </label>
                         <select
@@ -2311,7 +2355,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                               name="nivelAcesso"
                               checked={userAcessoTotal === true}
                               onChange={() => setUserAcessoTotal(true)}
-                              className="mt-1 text-blue-600"
+                              className="mt-1 text-[#7F091A]"
                             />
                             <span className="text-xs font-semibold text-slate-900">
                               Acesso Total (Todos os Projetos)
@@ -2324,7 +2368,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                               name="nivelAcesso"
                               checked={userAcessoTotal === false}
                               onChange={() => setUserAcessoTotal(false)}
-                              className="mt-1 text-blue-600"
+                              className="mt-1 text-[#7F091A]"
                             />
                             <span className="text-xs font-semibold text-slate-900">
                               Acesso Restrito (Projetos Específicos)
@@ -2350,7 +2394,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                     type="checkbox"
                                     checked={userEmpsPermitidos.includes(emp.id)}
                                     onChange={() => toggleEmpPermitidoNovo(emp.id)}
-                                    className="rounded text-blue-600"
+                                    className="rounded text-[#7F091A]"
                                   />
                                   <span>{emp.nomeObra}</span>
                                 </label>
@@ -2363,7 +2407,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                       <button
                         type="submit"
                         disabled={salvandoUser}
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2"
+                        className="w-full py-2.5 bg-[#7F091A] hover:bg-[#630714] text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2"
                       >
                         <Mail className="w-4 h-4" />
                         {salvandoUser ? 'Gerando acesso...' : 'Cadastrar & Preparar E-mail'}
@@ -2403,7 +2447,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                 <td className="py-3.5 px-4">
                                   <p className="font-semibold text-slate-900">{u.nome}</p>
                                   <p className="text-xs text-slate-500 font-mono">{u.email}</p>
-                                  <p className="text-xs font-medium text-blue-700 mt-0.5">
+                                  <p className="text-xs font-medium text-[#7F091A] mt-0.5">
                                     {u.empresa}
                                   </p>
                                 </td>
@@ -2444,7 +2488,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                     </button>
                                     <button
                                       onClick={() => abrirEditorPermissoes(u)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#7F091A]/8 text-[#7F091A] hover:bg-[#7F091A]/15 border border-[#7F091A]/20 transition"
                                     >
                                       <Pencil className="w-3.5 h-3.5" />
                                       Editar
@@ -2466,7 +2510,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
                   <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm h-fit">
                     <h2 className="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
-                      <Plus className="w-5 h-5 text-blue-600" />
+                      <Plus className="w-5 h-5 text-[#7F091A]" />
                       Nova Disciplina
                     </h2>
                     <form onSubmit={handleCriarDisciplina} className="space-y-4">
@@ -2480,13 +2524,13 @@ function AdminDashboard({ userProfile, onLogout }) {
                           value={novaDisciplinaNome}
                           onChange={(e) => setNovaDisciplinaNome(e.target.value)}
                           placeholder="Ex: Topografia / Sondagem"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A]"
                         />
                       </div>
                       <button
                         type="submit"
                         disabled={salvandoDisc}
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2"
+                        className="w-full py-2.5 bg-[#7F091A] hover:bg-[#630714] disabled:bg-[#7F091A]/50 text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2"
                       >
                         <Plus className="w-4 h-4" />
                         {salvandoDisc ? 'Adicionando...' : 'Adicionar Disciplina'}
@@ -2518,7 +2562,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                   autoFocus
                                   value={editandoDiscNome}
                                   onChange={(e) => setEditandoDiscNome(e.target.value)}
-                                  className="flex-1 px-3 py-1.5 rounded-lg border border-blue-400 text-sm"
+                                  className="flex-1 px-3 py-1.5 rounded-lg border border-[#7F091A] text-sm"
                                 />
                                 <button
                                   onClick={() => handleSalvarEdicaoDisciplina(disc)}
@@ -2549,7 +2593,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                       setEditandoDiscId(disc.id);
                                       setEditandoDiscNome(disc.nome);
                                     }}
-                                    className="p-2 rounded-lg text-slate-600 hover:bg-blue-50 hover:text-blue-600"
+                                    className="p-2 rounded-lg text-slate-600 hover:bg-[#7F091A]/8 hover:text-[#7F091A]"
                                   >
                                     <Pencil className="w-4 h-4" />
                                   </button>
@@ -2575,7 +2619,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <div className="space-y-6">
                   <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                     <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                      <Archive className="w-5 h-5 text-blue-600" />
+                      <Archive className="w-5 h-5 text-[#7F091A]" />
                       Acervo Histórico Permanente de Entregas
                     </h2>
                     <p className="text-xs text-slate-500 mt-1">
@@ -2678,7 +2722,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                           value={buscaLogs}
                           onChange={(e) => setBuscaLogs(e.target.value)}
                           placeholder="Buscar cliente, projeto, arquivo, data..."
-                          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A]"
                         />
                       </div>
 
@@ -2692,7 +2736,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                             setAgruparLogsPor(e.target.value);
                             setGruposLogsExpandidos({});
                           }}
-                          className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A]"
                         >
                           <option value="NENHUM">Lista Cronológica (Sem agrupar)</option>
                           <option value="CLIENTE">Cliente / Usuário</option>
@@ -2741,7 +2785,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                   <td className="py-3 px-4 text-slate-600">
                                     {log.empreendimentoNome}
                                   </td>
-                                  <td className="py-3 px-4 text-blue-700 font-medium">
+                                  <td className="py-3 px-4 text-[#7F091A] font-medium">
                                     {log.arquivoNome}
                                   </td>
                                 </tr>
@@ -2778,12 +2822,12 @@ function AdminDashboard({ userProfile, onLogout }) {
                                 ) : (
                                   <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
                                 )}
-                                <IconeGrupo className="w-4 h-4 text-blue-600 shrink-0" />
+                                <IconeGrupo className="w-4 h-4 text-[#7F091A] shrink-0" />
                                 <span className="font-bold text-sm text-slate-900 truncate">
                                   {grupo.titulo}
                                 </span>
                               </div>
-                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 shrink-0">
+                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#7F091A]/10 text-[#7F091A] shrink-0">
                                 {grupo.itens.length} download(s)
                               </span>
                             </button>
@@ -2828,7 +2872,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                             </td>
                                           )}
                                           {agruparLogsPor !== 'ARQUIVO' && (
-                                            <td className="py-2.5 px-4 text-blue-700 font-medium">
+                                            <td className="py-2.5 px-4 text-[#7F091A] font-medium">
                                               {log.arquivoNome}
                                             </td>
                                           )}
@@ -2855,7 +2899,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       {formEmpOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div className="px-6 py-4 bg-[#27272A] text-white border-b-2 border-[#7F091A] flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-base">
                   {editEmpId ? 'Editar Empreendimento' : 'Novo Empreendimento'}
@@ -2885,7 +2929,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                       setActiveTab('empresas');
                       abrirNovoCadastroEmpresa();
                     }}
-                    className="text-[11px] font-semibold text-blue-600 hover:underline"
+                    className="text-[11px] font-semibold text-[#7F091A] hover:underline"
                   >
                     + Nova Empresa
                   </button>
@@ -2957,7 +3001,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <button
                   type="submit"
                   disabled={salvandoEmp}
-                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#7F091A] hover:bg-[#630714] text-white"
                 >
                   {salvandoEmp
                     ? 'Salvando...'
@@ -2992,10 +3036,10 @@ function AdminDashboard({ userProfile, onLogout }) {
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
             <div className="bg-white rounded-2xl max-w-4xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
-              <div className="px-6 py-5 bg-slate-900 text-white flex items-start justify-between gap-4">
+              <div className="px-6 py-5 bg-[#27272A] text-white border-b-2 border-[#7F091A] flex items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/10 text-white border border-white/20">
                       {dossieEmpModal.status}
                     </span>
                     <span className="text-xs text-slate-400">
@@ -3016,7 +3060,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                       setUpEmpId(empId);
                       setActiveTab('arquivos');
                     }}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition"
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#7F091A] hover:bg-[#630714] text-white transition"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     Publicar Arquivo Aqui
@@ -3103,7 +3147,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                           >
                             <div className="space-y-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">
+                                <span className="text-xs font-bold px-2 py-0.5 rounded bg-[#7F091A]/10 text-[#7F091A]">
                                   {arq.revisao}
                                 </span>
                                 <BadgesArquivo arq={arq} vigente={vigentes.has(arq.id)} />
@@ -3153,7 +3197,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <div className="pt-3 border-t border-slate-200 flex justify-end">
                   <button
                     onClick={() => setDossieEmpModal(null)}
-                    className="px-5 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white"
+                    className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#27272A] hover:bg-zinc-700 text-white"
                   >
                     Fechar
                   </button>
@@ -3168,7 +3212,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       {formEmpresaOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div className="px-6 py-4 bg-[#27272A] text-white border-b-2 border-[#7F091A] flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-base">
                   {editEmpresaId
@@ -3199,7 +3243,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                     value={empCadastroNome}
                     onChange={(e) => setEmpCadastroNome(e.target.value)}
                     placeholder="Ex: Construtora Horizonte Ltda"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A]"
                   />
                 </div>
 
@@ -3319,7 +3363,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <button
                   type="submit"
                   disabled={salvandoEmpresa}
-                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#7F091A] hover:bg-[#630714] text-white"
                 >
                   {salvandoEmpresa
                     ? 'Salvando...'
@@ -3337,7 +3381,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       {fichaEmpresaModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div className="px-6 py-4 bg-[#27272A] text-white border-b-2 border-[#7F091A] flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-base">{fichaEmpresaModal.nome}</h3>
                 <p className="text-xs text-slate-400">
@@ -3467,13 +3511,13 @@ function AdminDashboard({ userProfile, onLogout }) {
                     setFichaEmpresaModal(null);
                     abrirEdicaoEmpresa(emp);
                   }}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#7F091A]/8 text-[#7F091A] hover:bg-[#7F091A]/15"
                 >
                   Editar Dados
                 </button>
                 <button
                   onClick={() => setFichaEmpresaModal(null)}
-                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white"
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#27272A] hover:bg-zinc-700 text-white"
                 >
                   Fechar
                 </button>
@@ -3487,7 +3531,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       {editUserModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div className="px-6 py-4 bg-[#27272A] text-white border-b-2 border-[#7F091A] flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-base">Permissões, Senha & Prazo</h3>
                 <p className="text-xs text-slate-400">
@@ -3506,7 +3550,7 @@ function AdminDashboard({ userProfile, onLogout }) {
               {/* Gestão de Senha do Usuário */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                  <KeyRound className="w-3.5 h-3.5 text-blue-600" />
+                  <KeyRound className="w-3.5 h-3.5 text-[#7F091A]" />
                   Senha do usuário</label>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   Por segurança, senhas não ficam armazenadas. Envie o link oficial abaixo para o próprio usuário definir uma nova senha.
@@ -3515,7 +3559,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                   type="button"
                   onClick={handleDispararResetOficialModal}
                   disabled={enviandoLinkResetModal}
-                  className="w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 transition flex items-center justify-center gap-1.5"
+                  className="w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-white hover:bg-[#7F091A]/8 text-[#7F091A] border border-[#7F091A]/20 transition flex items-center justify-center gap-1.5"
                 >
                   <Mail className="w-3.5 h-3.5" />
                   {enviandoLinkResetModal
@@ -3525,7 +3569,7 @@ function AdminDashboard({ userProfile, onLogout }) {
               </div>
 
               {/* Ajuste de Prazo */}
-              <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
+              <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
                 <label className="block text-xs font-bold text-slate-800">
                   Validade Atual: {formatarDataExpiracao(editUserModal.expiraEm)}
                 </label>
@@ -3556,7 +3600,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                   type="radio"
                   checked={editAcessoTotal === true}
                   onChange={() => setEditAcessoTotal(true)}
-                  className="mt-1 text-blue-600"
+                  className="mt-1 text-[#7F091A]"
                 />
                 <span className="text-xs font-bold text-slate-900">
                   Acesso Total (Todos os Empreendimentos)
@@ -3568,7 +3612,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                   type="radio"
                   checked={editAcessoTotal === false}
                   onChange={() => setEditAcessoTotal(false)}
-                  className="mt-1 text-blue-600"
+                  className="mt-1 text-[#7F091A]"
                 />
                 <span className="text-xs font-bold text-slate-900">
                   Acesso Restrito (Selecionar Obras)
@@ -3588,7 +3632,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                           type="checkbox"
                           checked={editEmpsPermitidos.includes(emp.id)}
                           onChange={() => toggleEmpPermitidoEdicao(emp.id)}
-                          className="rounded text-blue-600"
+                          className="rounded text-[#7F091A]"
                         />
                         <span>{emp.nomeObra}</span>
                       </label>
@@ -3606,7 +3650,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <button
                   onClick={handleSalvarPermissoes}
                   disabled={salvandoPermissoes}
-                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#7F091A] hover:bg-[#630714] text-white"
                 >
                   {salvandoPermissoes ? 'Salvando...' : 'Salvar Alterações'}
                 </button>
@@ -3744,7 +3788,7 @@ function ClientDashboard({ userProfile, onLogout }) {
   const empAtualObj = empreendimentos.find((e) => e.id === selectedEmp);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-[#F6F6F5] flex">
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
@@ -3753,23 +3797,23 @@ function ClientDashboard({ userProfile, onLogout }) {
       )}
 
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-slate-900 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ${
+        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-white text-zinc-700 flex flex-col border-r border-stone-200 transition-transform duration-200 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800 shrink-0">
-          <GrupoPrecisionLogo size="md" showText={true} />
+        <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200/80 shrink-0">
+          <GrupoPrecisionLogo size="md" showText={true} variant="light" />
           <button
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden text-slate-400 hover:text-white"
+            className="lg:hidden text-zinc-400 hover:text-zinc-800"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-4">
+        <nav className="flex-1 overflow-y-auto px-3.5 py-5 space-y-5">
           <div>
-            <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+            <p className="px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400 mb-2">
               Acervo Técnico
             </p>
 
@@ -3777,8 +3821,8 @@ function ClientDashboard({ userProfile, onLogout }) {
               onClick={selecionarTodosProjetos}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${
                 selectedEmp === 'TODOS'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  ? 'bg-[#7F091A] text-white shadow-xs'
+                  : 'text-zinc-600 hover:bg-stone-100 hover:text-zinc-900'
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -3786,8 +3830,8 @@ function ClientDashboard({ userProfile, onLogout }) {
                 <span>Todos os Projetos</span>
               </span>
               <span
-                className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
-                  selectedEmp === 'TODOS' ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-400'
+                className={`text-[11px] px-2 py-0.5 rounded-full font-semibold tabular-nums ${
+                  selectedEmp === 'TODOS' ? 'bg-white/20 text-white' : 'bg-stone-100 text-zinc-600'
                 }`}
               >
                 {arquivos.length}
@@ -3796,7 +3840,7 @@ function ClientDashboard({ userProfile, onLogout }) {
           </div>
 
           <div className="space-y-1">
-            <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+            <p className="px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400 mb-2">
               Empreendimentos ({empreendimentos.length})
             </p>
 
@@ -3813,15 +3857,17 @@ function ClientDashboard({ userProfile, onLogout }) {
                   <div
                     className={`flex items-center rounded-xl transition ${
                       isEmpSelected
-                        ? 'bg-blue-600 text-white shadow-sm'
+                        ? 'bg-[#7F091A] text-white shadow-xs'
                         : selectedEmp === emp.id
-                        ? 'bg-slate-800/90 text-white'
-                        : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
+                        ? 'bg-stone-100 text-zinc-900 font-semibold'
+                        : 'text-zinc-600 hover:bg-stone-100/80 hover:text-zinc-900'
                     }`}
                   >
                     <button
                       onClick={() => toggleExpandEmp(emp.id)}
-                      className="p-2.5 text-slate-400 hover:text-white shrink-0"
+                      className={`p-2.5 shrink-0 ${
+                        isEmpSelected ? 'text-white/80 hover:text-white' : 'text-zinc-400 hover:text-zinc-700'
+                      }`}
                     >
                       {isExpanded ? (
                         <ChevronDown className="w-3.5 h-3.5" />
@@ -3836,15 +3882,15 @@ function ClientDashboard({ userProfile, onLogout }) {
                     >
                       <span className="flex items-center gap-2 truncate">
                         {isExpanded ? (
-                          <FolderOpen className="w-4 h-4 shrink-0 text-blue-400" />
+                          <FolderOpen className={`w-4 h-4 shrink-0 ${isEmpSelected ? 'text-white' : 'text-[#7F091A]'}`} />
                         ) : (
-                          <Folder className="w-4 h-4 shrink-0 text-slate-400" />
+                          <Folder className={`w-4 h-4 shrink-0 ${isEmpSelected ? 'text-white' : 'text-zinc-400'}`} />
                         )}
                         <span className="truncate">{emp.nomeObra}</span>
                       </span>
                       <span
-                        className={`ml-2 text-[11px] px-1.5 py-0.5 rounded-full font-semibold shrink-0 ${
-                          isEmpSelected ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-400'
+                        className={`ml-2 text-[11px] px-1.5 py-0.5 rounded-full font-semibold shrink-0 tabular-nums ${
+                          isEmpSelected ? 'bg-white/20 text-white' : 'bg-stone-100 text-zinc-600'
                         }`}
                       >
                         {arqsDoEmp.length}
@@ -3853,7 +3899,7 @@ function ClientDashboard({ userProfile, onLogout }) {
                   </div>
 
                   {isExpanded && disciplinasDoEmp.length > 0 && (
-                    <div className="ml-5 pl-3 border-l border-slate-700/80 space-y-0.5 py-1">
+                    <div className="ml-5 pl-3 border-l border-stone-200 space-y-0.5 py-1">
                       {disciplinasDoEmp.map((discNome) => {
                         const qtdDisc = arqsDoEmp.filter((a) => a.disciplina === discNome).length;
                         const isDiscSelected =
@@ -3865,12 +3911,12 @@ function ClientDashboard({ userProfile, onLogout }) {
                             onClick={() => selecionarDisciplina(emp.id, discNome)}
                             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition ${
                               isDiscSelected
-                                ? 'bg-blue-600/90 text-white font-semibold'
-                                : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                                ? 'bg-[#7F091A]/10 text-[#7F091A] font-semibold'
+                                : 'text-zinc-500 hover:bg-stone-100 hover:text-zinc-900'
                             }`}
                           >
                             <span className="truncate">{discNome}</span>
-                            <span className="ml-2 text-[10px] opacity-80 shrink-0">{qtdDisc}</span>
+                            <span className="ml-2 text-[10px] opacity-80 shrink-0 tabular-nums">{qtdDisc}</span>
                           </button>
                         );
                       })}
@@ -3882,18 +3928,18 @@ function ClientDashboard({ userProfile, onLogout }) {
           </div>
         </nav>
 
-        <div className="p-4 border-t border-slate-800 bg-slate-950/40 shrink-0">
+        <div className="p-4 border-t border-stone-200/80 bg-[#F9F9F8] shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">{userProfile.empresa}</p>
-              <p className="text-[11px] text-slate-400 truncate">
+              <p className="text-xs font-bold text-zinc-900 truncate">{userProfile.empresa}</p>
+              <p className="text-[11px] text-zinc-500 truncate">
                 {userProfile.nome} {userProfile.cargo ? `• ${userProfile.cargo}` : ''}
               </p>
             </div>
             <button
               onClick={onLogout}
               title="Sair do portal"
-              className="p-2 rounded-lg bg-slate-800 hover:bg-red-600/20 hover:text-red-400 text-slate-300 border border-slate-700 transition"
+              className="p-2 rounded-lg bg-white hover:bg-red-50 hover:text-[#7F091A] hover:border-red-200 text-zinc-500 border border-stone-200 transition"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -3922,7 +3968,7 @@ function ClientDashboard({ userProfile, onLogout }) {
             <div className="flex items-center gap-1.5 text-sm truncate">
               <button
                 onClick={selecionarTodosProjetos}
-                className="text-slate-400 hover:text-blue-600 transition shrink-0"
+                className="text-slate-400 hover:text-[#7F091A] transition shrink-0"
               >
                 Projetos
               </button>
@@ -3935,7 +3981,7 @@ function ClientDashboard({ userProfile, onLogout }) {
                     className={`truncate ${
                       selectedDisc === 'TODAS'
                         ? 'font-bold text-slate-900'
-                        : 'text-slate-500 hover:text-blue-600'
+                        : 'text-slate-500 hover:text-[#7F091A]'
                     }`}
                   >
                     {empAtualObj.nomeObra}
@@ -3946,7 +3992,7 @@ function ClientDashboard({ userProfile, onLogout }) {
               {selectedDisc !== 'TODAS' && (
                 <>
                   <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
-                  <span className="font-bold text-blue-600 truncate">{selectedDisc}</span>
+                  <span className="font-bold text-[#7F091A] truncate">{selectedDisc}</span>
                 </>
               )}
 
@@ -3999,7 +4045,7 @@ function ClientDashboard({ userProfile, onLogout }) {
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
                 placeholder="Buscar documento, prancha, DWG..."
-                className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#7F091A]/30 focus:border-[#7F091A]"
               />
               </div>
             </div>
@@ -4025,13 +4071,13 @@ function ClientDashboard({ userProfile, onLogout }) {
                 return (
                   <div
                     key={arq.id}
-                    className={`bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                    className={`bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-stone-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                       vigentes.has(arq.id) ? '' : 'opacity-70'
                     }`}
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-blue-600 text-white">
+                        <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-[#7F091A] text-white">
                           {arq.revisao}
                         </span>
                         <BadgesArquivo arq={arq} vigente={vigentes.has(arq.id)} />
@@ -4054,7 +4100,7 @@ function ClientDashboard({ userProfile, onLogout }) {
 
                     <button
                       onClick={() => handleDownloadComProtocolo(arq)}
-                      className="flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition shadow-sm shrink-0"
+                      className="flex items-center justify-center gap-2 px-5 py-2.5 bg-[#7F091A] hover:bg-[#630714] text-white font-semibold rounded-lg text-sm transition shadow-sm shrink-0"
                     >
                       <Download className="w-4 h-4" />
                       Baixar Arquivo
