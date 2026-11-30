@@ -930,8 +930,25 @@ function AdminDashboard({ userProfile, onLogout }) {
     return Timestamp.fromDate(d);
   };
 
-  /* --- Helper de Envio de Credenciais por E-mail com Senha Real --- */
-  const dispararEmailCredenciaisProvisorio = ({
+  /* --- Helper Central de Envio Automático via SMTP (/api/send-email) --- */
+  const enviarEmailServidor = async (payload) => {
+    const token = await auth.currentUser.getIdToken();
+    const res = await fetch('/api/send-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || data.error || 'Erro ao enviar e-mail pelo servidor.');
+    }
+    return data;
+  };
+
+  const dispararEmailCredenciaisAutomatico = async ({
     nomeUsuario,
     emailUsuario,
     senhaUsuario,
@@ -939,29 +956,50 @@ function AdminDashboard({ userProfile, onLogout }) {
     textoValidade,
     escopoProjetos,
   }) => {
-    const assunto = encodeURIComponent(
-      `[Grupo Precision] Credenciais de Acesso ao Portal PrecManager — ${nomeEmpresa}`
-    );
-
-    const linhaSenha = senhaUsuario
+    const assunto = `[Grupo Precision] Credenciais de Acesso ao Portal PrecManager — ${nomeEmpresa}`;
+    const linhaSenhaTexto = senhaUsuario
       ? `• Senha de Acesso: ${senhaUsuario}\n`
       : `• Senha: Utilize a senha cadastrada (ou clique em "Esqueci minha senha" na tela de login)\n`;
 
-    const corpo = encodeURIComponent(
+    const textoPlano =
       `Olá, ${nomeUsuario}!\n\n` +
-        `Seu acesso ao portal técnico PrecManager da Grupo Precision foi liberado.\n\n` +
-        `DADOS DE ACESSO:\n` +
-        `• Portal: ${PORTAL_URL}\n` +
-        `• Empresa: ${nomeEmpresa}\n` +
-        `• Login (E-mail): ${emailUsuario}\n` +
-        linhaSenha +
-        `• Escopo Liberado: ${escopoProjetos}\n` +
-        `• Validade do Acesso: ${textoValidade}\n\n` +
-        `Caso deseje alterar sua senha a qualquer momento, utilize a opção "Esqueci minha senha" na tela inicial de login.\n\n` +
-        `Atenciosamente,\nEquipe Técnica - Grupo Precision`
-    );
+      `Seu acesso ao portal técnico PrecManager da Grupo Precision foi liberado.\n\n` +
+      `DADOS DE ACESSO:\n` +
+      `• Portal: ${PORTAL_URL}\n` +
+      `• Empresa: ${nomeEmpresa}\n` +
+      `• Login (E-mail): ${emailUsuario}\n` +
+      linhaSenhaTexto +
+      `• Escopo Liberado: ${escopoProjetos}\n` +
+      `• Validade do Acesso: ${textoValidade}\n\n` +
+      `Atenciosamente,\nEquipe Técnica - Grupo Precision`;
 
-    window.open(`mailto:${emailUsuario}?subject=${assunto}&body=${corpo}`, '_blank');
+    const detalhes = [
+      { rotulo: 'Portal de Acesso', valor: PORTAL_URL, mono: true },
+      { rotulo: 'Empresa', valor: nomeEmpresa },
+      { rotulo: 'Login (E-mail)', valor: emailUsuario, mono: true },
+      {
+        rotulo: 'Senha de Acesso',
+        valor: senhaUsuario || 'Mesma senha definida no cadastro (ou use "Esqueci minha senha")',
+        mono: Boolean(senhaUsuario),
+      },
+      { rotulo: 'Escopo Liberado', valor: escopoProjetos },
+      { rotulo: 'Validade do Acesso', valor: textoValidade },
+    ];
+
+    await enviarEmailServidor({
+      to: emailUsuario,
+      subject: assunto,
+      text: textoPlano,
+      titulo: 'Credenciais de Acesso ao Portal',
+      saudacao: `Olá, <strong>${nomeUsuario}</strong>!`,
+      introducao:
+        'Seu acesso ao portal técnico <strong>PrecManager</strong> da Grupo Precision foi configurado. Confira abaixo os seus dados de entrada:',
+      detalhes,
+      rodapeNota:
+        'Por segurança, recomendamos salvar uma cópia local dos arquivos técnicos baixados. Caso deseje alterar sua senha, utilize a opção "Esqueci minha senha" na tela de login.',
+      ctaTexto: 'Acessar Portal PrecManager',
+      ctaUrl: PORTAL_URL,
+    });
   };
 
   /* --- Handlers Cadastro Completo de Empresas --- */
@@ -1126,14 +1164,20 @@ function AdminDashboard({ userProfile, onLogout }) {
             .filter(Boolean)
             .join(', ');
 
-      dispararEmailCredenciaisProvisorio({
-        nomeUsuario: userNome.trim(),
-        emailUsuario: userEmail.trim(),
-        senhaUsuario: userSenha,
-        nomeEmpresa: empresaObj ? empresaObj.nome : '',
-        textoValidade,
-        escopoProjetos: nomesObrasPermitidas,
-      });
+      try {
+        await dispararEmailCredenciaisAutomatico({
+          nomeUsuario: userNome.trim(),
+          emailUsuario: userEmail.trim(),
+          senhaUsuario: userSenha,
+          nomeEmpresa: empresaObj ? empresaObj.nome : '',
+          textoValidade,
+          escopoProjetos: nomesObrasPermitidas,
+        });
+        notify(`Usuário cadastrado e credenciais enviadas automaticamente para ${userEmail.trim()}!`);
+      } catch (mailErr) {
+        console.error(mailErr);
+        notify(`Usuário cadastrado, mas houve falha no envio automático do e-mail: ${mailErr.message}`);
+      }
 
       setUserNome('');
       setUserCargo('');
@@ -1152,7 +1196,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     }
   };
 
-  const handleReenviarAcessoUsuario = (u) => {
+  const handleReenviarAcessoUsuario = async (u) => {
     const textoValidade = u.expiraEm
       ? `Válido até ${formatarDataExpiracao(u.expiraEm)}`
       : 'Acesso Permanente';
@@ -1165,14 +1209,20 @@ function AdminDashboard({ userProfile, onLogout }) {
             .filter(Boolean)
             .join(', ') || 'Projetos vinculados';
 
-    dispararEmailCredenciaisProvisorio({
-      nomeUsuario: u.nome,
-      emailUsuario: u.email,
-      senhaUsuario: null,
-      nomeEmpresa: u.empresa,
-      textoValidade,
-      escopoProjetos,
-    });
+    try {
+      await dispararEmailCredenciaisAutomatico({
+        nomeUsuario: u.nome,
+        emailUsuario: u.email,
+        senhaUsuario: null,
+        nomeEmpresa: u.empresa,
+        textoValidade,
+        escopoProjetos,
+      });
+      notify(`E-mail de acesso enviado automaticamente para ${u.email}!`);
+    } catch (err) {
+      console.error(err);
+      notify(`Erro ao enviar e-mail para ${u.email}: ${err.message}`);
+    }
   };
 
   const abrirEditorPermissoes = (u) => {
@@ -1495,7 +1545,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     }
   };
 
-  const handleNotificarUsuariosDaObra = (arq) => {
+  const handleNotificarUsuariosDaObra = async (arq) => {
     const destinatarios = usuarios.filter(
       (u) =>
         u.empresaId === arq.empresaId &&
@@ -1509,22 +1559,44 @@ function AdminDashboard({ userProfile, onLogout }) {
       return;
     }
 
-    const emails = destinatarios.map((u) => u.email).join(',');
-    const assunto = encodeURIComponent(
-      `[Grupo Precision] Novo arquivo disponível - ${arq.empreendimentoNome} (${arq.revisao})`
-    );
-    const corpo = encodeURIComponent(
+    const emails = destinatarios.map((u) => u.email);
+    const assunto = `[Grupo Precision] Novo arquivo disponível - ${arq.empreendimentoNome} (${arq.revisao})`;
+    const textoPlano =
       `Prezados,\n\nInformamos que um novo arquivo técnico foi disponibilizado no portal PrecManager:\n\n` +
-        `• Empresa: ${arq.empresaNome}\n` +
-        `• Empreendimento: ${arq.empreendimentoNome}\n` +
-        `• Documento: ${arq.titulo}\n` +
-        `• Disciplina: ${arq.disciplina}\n` +
-        `• Revisão: ${arq.revisao}\n\n` +
-        `Acesse a plataforma com seu login individual para realizar o download:\n${PORTAL_URL}\n\n` +
-        `Atenciosamente,\nEquipe Técnica - Grupo Precision`
-    );
+      `• Empresa: ${arq.empresaNome}\n` +
+      `• Empreendimento: ${arq.empreendimentoNome}\n` +
+      `• Documento: ${arq.titulo}\n` +
+      `• Disciplina: ${arq.disciplina}\n` +
+      `• Revisão: ${arq.revisao}\n\n` +
+      `Acesse a plataforma com seu login individual para realizar o download:\n${PORTAL_URL}\n\n` +
+      `Atenciosamente,\nEquipe Técnica - Grupo Precision`;
 
-    window.open(`mailto:${emails}?subject=${assunto}&body=${corpo}`, '_blank');
+    try {
+      await enviarEmailServidor({
+        to: emails,
+        subject: assunto,
+        text: textoPlano,
+        titulo: 'Novo Arquivo Técnico Disponibilizado',
+        saudacao: 'Prezados,',
+        introducao:
+          'Informamos que um novo documento técnico foi publicado no portal <strong>PrecManager</strong> e já está disponível para download:',
+        detalhes: [
+          { rotulo: 'Empresa', valor: arq.empresaNome },
+          { rotulo: 'Empreendimento', valor: arq.empreendimentoNome },
+          { rotulo: 'Documento', valor: arq.titulo },
+          { rotulo: 'Disciplina', valor: arq.disciplina },
+          { rotulo: 'Revisão', valor: arq.revisao, mono: true },
+        ],
+        rodapeNota:
+          'Acesse o portal utilizando o seu e-mail e senha individuais para realizar o download oficial.',
+        ctaTexto: 'Acessar Portal e Baixar Arquivo',
+        ctaUrl: PORTAL_URL,
+      });
+      notify(`Notificação enviada automaticamente para ${emails.length} destinatário(s)!`);
+    } catch (err) {
+      console.error(err);
+      notify(`Erro ao enviar notificação por e-mail: ${err.message}`);
+    }
   };
 
   const navGroups = [
@@ -2463,7 +2535,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                         className="w-full py-2.5 bg-[#2B547E] hover:bg-[#224365] text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2"
                       >
                         <Mail className="w-4 h-4" />
-                        {salvandoUser ? 'Gerando acesso...' : 'Cadastrar & Preparar E-mail'}
+                        {salvandoUser ? 'Gerando acesso...' : 'Cadastrar & Enviar E-mail'}
                       </button>
                     </form>
                   </div>
