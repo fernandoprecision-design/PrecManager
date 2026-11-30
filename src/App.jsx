@@ -489,6 +489,41 @@ function AdminDashboard({ userProfile, onLogout }) {
     return Timestamp.fromDate(d);
   };
 
+  /* --- Helper Provisório de Envio de Credenciais por E-mail (mailto:) --- */
+  const dispararEmailCredenciaisProvisorio = ({
+    nomeUsuario,
+    emailUsuario,
+    senhaUsuario,
+    nomeEmpresa,
+    textoValidade,
+    escopoProjetos,
+  }) => {
+    const portalUrl = window.location.origin;
+    const assunto = encodeURIComponent(
+      `[Grupo Precision] Credenciais de Acesso ao Portal PrecManager — ${nomeEmpresa}`
+    );
+
+    const linhaSenha = senhaUsuario
+      ? `• Senha Provisória: ${senhaUsuario}\n`
+      : `• Senha: A mesma definida no seu cadastro inicial\n`;
+
+    const corpo = encodeURIComponent(
+      `Olá, ${nomeUsuario}!\n\n` +
+        `Seu acesso ao portal técnico PrecManager da Grupo Precision foi liberado.\n\n` +
+        `DADOS DE ACESSO:\n` +
+        `• Portal: ${portalUrl}\n` +
+        `• Empresa: ${nomeEmpresa}\n` +
+        `• Login (E-mail): ${emailUsuario}\n` +
+        linhaSenha +
+        `• Escopo Liberado: ${escopoProjetos}\n` +
+        `• Validade do Acesso: ${textoValidade}\n\n` +
+        `Por segurança, recomendamos salvar uma cópia local dos arquivos técnicos baixados.\n\n` +
+        `Atenciosamente,\nEquipe Técnica - Grupo Precision`
+    );
+
+    window.open(`mailto:${emailUsuario}?subject=${assunto}&body=${corpo}`, '_blank');
+  };
+
   /* --- Handlers Cadastro Completo de Empresas --- */
   const abrirNovoCadastroEmpresa = () => {
     setEditEmpresaId(null);
@@ -559,7 +594,6 @@ function AdminDashboard({ userProfile, onLogout }) {
       console.error('Erro Firestore empresas:', err);
       alert(
         'Não foi possível salvar a empresa no banco de dados.\n\n' +
-          'Verifique se você já publicou as novas Regras de Segurança no Console do Firebase (Firestore Database → Regras).\n\n' +
           'Detalhe técnico: ' +
           (err.message || err.code)
       );
@@ -645,9 +679,23 @@ function AdminDashboard({ userProfile, onLogout }) {
         ? `Válido até ${formatarDataExpiracao(expiraEmTimestamp)}`
         : 'Acesso Permanente';
 
-      alert(
-        `Usuário cadastrado com sucesso!\n\nEmpresa: ${empresaObj?.nome}\nLogin: ${userEmail}\nSenha: ${userSenha}\nValidade: ${textoValidade}`
-      );
+      const nomesObrasPermitidas = userAcessoTotal
+        ? 'Todos os empreendimentos da empresa'
+        : userEmpsPermitidos
+            .map((id) => empreendimentos.find((o) => o.id === id)?.nomeObra)
+            .filter(Boolean)
+            .join(', ');
+
+      // Disparo provisório abrindo o e-mail já preenchido para teste
+      dispararEmailCredenciaisProvisorio({
+        nomeUsuario: userNome.trim(),
+        emailUsuario: userEmail.trim(),
+        senhaUsuario: userSenha,
+        nomeEmpresa: empresaObj ? empresaObj.nome : '',
+        textoValidade,
+        escopoProjetos: nomesObrasPermitidas,
+      });
+
       setUserNome('');
       setUserCargo('');
       setUserEmail('');
@@ -663,6 +711,29 @@ function AdminDashboard({ userProfile, onLogout }) {
     } finally {
       setSalvandoUser(false);
     }
+  };
+
+  const handleReenviarAcessoUsuario = (u) => {
+    const textoValidade = u.expiraEm
+      ? `Válido até ${formatarDataExpiracao(u.expiraEm)}`
+      : 'Acesso Permanente';
+
+    const escopoProjetos =
+      u.acessoTotal !== false
+        ? 'Todos os empreendimentos da empresa'
+        : (u.empreendimentosPermitidos || [])
+            .map((id) => empreendimentos.find((o) => o.id === id)?.nomeObra)
+            .filter(Boolean)
+            .join(', ') || 'Projetos vinculados';
+
+    dispararEmailCredenciaisProvisorio({
+      nomeUsuario: u.nome,
+      emailUsuario: u.email,
+      senhaUsuario: null,
+      nomeEmpresa: u.empresa,
+      textoValidade,
+      escopoProjetos,
+    });
   };
 
   const abrirEditorPermissoes = (u) => {
@@ -1282,7 +1353,6 @@ function AdminDashboard({ userProfile, onLogout }) {
               {/* ABA 2: CADASTRO GERAL & CONSULTA DE EMPRESAS CLIENTES */}
               {activeTab === 'empresas' && (
                 <div className="space-y-6">
-                  {/* Barra Superior de Ação e Busca */}
                   <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <h2 className="text-base font-bold text-slate-900">
@@ -1315,7 +1385,6 @@ function AdminDashboard({ userProfile, onLogout }) {
                     </div>
                   </div>
 
-                  {/* Tabela Geral de Consulta */}
                   <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
                     {empresasFiltradas.length === 0 ? (
                       <div className="p-12 text-center space-y-2">
@@ -1701,9 +1770,10 @@ function AdminDashboard({ userProfile, onLogout }) {
                       <button
                         type="submit"
                         disabled={salvandoUser}
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition"
+                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2"
                       >
-                        {salvandoUser ? 'Gerando acesso...' : 'Cadastrar Usuário'}
+                        <Mail className="w-4 h-4" />
+                        {salvandoUser ? 'Gerando acesso...' : 'Cadastrar & Preparar E-mail'}
                       </button>
                     </form>
                   </div>
@@ -1714,7 +1784,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                         Usuários Ativos ({usuarios.length})
                       </h2>
                       <span className="text-xs text-slate-500">
-                        Contas vencidas são limpas automaticamente
+                        Envio provisório via cliente de e-mail
                       </span>
                     </div>
 
@@ -1723,7 +1793,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                         <thead>
                           <tr className="bg-white border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
                             <th className="py-3.5 px-4">Usuário / Empresa</th>
-                            <th className="py-3.5 px-4">Validade do Acesso</th>
+                            <th className="py-3.5 px-4">Validade</th>
                             <th className="py-3.5 px-4">Projetos</th>
                             <th className="py-3.5 px-4 text-right">Ações</th>
                           </tr>
@@ -1770,13 +1840,23 @@ function AdminDashboard({ userProfile, onLogout }) {
                                   )}
                                 </td>
                                 <td className="py-3.5 px-4 text-right">
-                                  <button
-                                    onClick={() => abrirEditorPermissoes(u)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                    Editar
-                                  </button>
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      onClick={() => handleReenviarAcessoUsuario(u)}
+                                      title="Abrir e-mail com dados de acesso"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition"
+                                    >
+                                      <Mail className="w-3.5 h-3.5" />
+                                      E-mail
+                                    </button>
+                                    <button
+                                      onClick={() => abrirEditorPermissoes(u)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                      Editar
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -2040,7 +2120,9 @@ function AdminDashboard({ userProfile, onLogout }) {
             <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-base">
-                  {editEmpresaId ? 'Editar Cadastro da Empresa' : 'Cadastro Completo de Empresa Cliente'}
+                  {editEmpresaId
+                    ? 'Editar Cadastro da Empresa'
+                    : 'Cadastro Completo de Empresa Cliente'}
                 </h3>
                 <p className="text-xs text-slate-400">
                   Apenas o Nome / Razão Social é obrigatório; preencha o restante conforme necessário.
@@ -2220,7 +2302,6 @@ function AdminDashboard({ userProfile, onLogout }) {
             </div>
 
             <div className="p-6 space-y-6 text-sm">
-              {/* Dados Cadastrais */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
                 <div>
                   <span className="text-slate-400 block">CNPJ / CPF</span>
@@ -2274,7 +2355,6 @@ function AdminDashboard({ userProfile, onLogout }) {
                 )}
               </div>
 
-              {/* Empreendimentos Vinculados */}
               <div>
                 <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
                   Empreendimentos Vinculados
@@ -2301,7 +2381,6 @@ function AdminDashboard({ userProfile, onLogout }) {
                 )}
               </div>
 
-              {/* Usuários Vinculados */}
               <div>
                 <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
                   Usuários com Acesso ao Portal
