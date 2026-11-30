@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   signInWithEmailAndPassword,
   signOut,
@@ -19,7 +19,6 @@ import {
   where,
   serverTimestamp,
   Timestamp,
-  deleteField,
 } from 'firebase/firestore';
 import { auth, db, secondaryAuth } from './firebase';
 import { supabase, STORAGE_BUCKET } from './supabase';
@@ -60,8 +59,9 @@ import {
   UserCheck,
   KeyRound,
   ArrowLeft,
-  LayoutDashboard,
 } from 'lucide-react';
+
+const PORTAL_URL = 'https://prec-manager.vercel.app';
 
 const DISCIPLINAS_PADRAO = [
   'Geral / Implantação',
@@ -123,288 +123,6 @@ function GrupoPrecisionLogo({ size = 'md', showText = true }) {
   );
 }
 
-/* ============================================================================
-   NOTIFICAÇÕES (substitui alert) — notify('mensagem') em qualquer lugar
-============================================================================ */
-const toastListeners = new Set();
-function notify(message, type) {
-  const tipo =
-    type ||
-    (/erro|não foi|nao foi|selecione|informe|já existe|deve ter|nenhum|não é possível|permissão|limite/i.test(message)
-      ? 'error'
-      : 'success');
-  const toast = { id: `${Date.now()}-${Math.random()}`, message, type: tipo };
-  toastListeners.forEach((fn) => fn(toast));
-}
-
-function ToastHost() {
-  const [itens, setItens] = useState([]);
-  useEffect(() => {
-    const ouvir = (t) => {
-      setItens((p) => [...p, t]);
-      setTimeout(() => setItens((p) => p.filter((i) => i.id !== t.id)), 6000);
-    };
-    toastListeners.add(ouvir);
-    return () => toastListeners.delete(ouvir);
-  }, []);
-
-  return (
-    <div
-      className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 w-[calc(100%-2rem)] max-w-sm"
-      role="status"
-      aria-live="polite"
-    >
-      {itens.map((t) => (
-        <div
-          key={t.id}
-          className={`flex items-start gap-2.5 px-4 py-3 rounded-lg shadow-lg border text-sm whitespace-pre-line ${
-            t.type === 'error'
-              ? 'bg-red-50 border-red-200 text-red-800'
-              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-          }`}
-        >
-          {t.type === 'error' ? (
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-          )}
-          <span className="flex-1">{t.message}</span>
-          <button
-            onClick={() => setItens((p) => p.filter((i) => i.id !== t.id))}
-            aria-label="Fechar aviso"
-            className="opacity-60 hover:opacity-100"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* ============================================================================
-   REVISÕES: qual arquivo é a versão vigente de cada documento
-============================================================================ */
-const EXTENSOES_PERMITIDAS = [
-  'pdf', 'dwg', 'dxf', 'dgn', 'zip', 'rar', '7z', 'xlsx', 'xls', 'csv',
-  'docx', 'doc', 'kmz', 'kml', 'png', 'jpg', 'jpeg', 'txt',
-];
-const LIMITE_UPLOAD_MB = 50;
-
-function validarArquivo(file) {
-  const ext = (file.name.split('.').pop() || '').toLowerCase();
-  if (!EXTENSOES_PERMITIDAS.includes(ext)) {
-    return `Erro: o formato .${ext} não é aceito. Formatos permitidos: ${EXTENSOES_PERMITIDAS.join(', ')}.`;
-  }
-  if (file.size > LIMITE_UPLOAD_MB * 1024 * 1024) {
-    return `Erro: o arquivo tem ${(file.size / 1048576).toFixed(1)} MB e o limite é ${LIMITE_UPLOAD_MB} MB. Compacte em ZIP ou divida o envio.`;
-  }
-  return null;
-}
-
-function tsMillis(t) {
-  if (!t) return 0;
-  return t.seconds ? t.seconds * 1000 : new Date(t).getTime();
-}
-
-function rankRevisao(rev) {
-  const r = String(rev || '').toUpperCase();
-  const n = r.match(/\d+/);
-  return n ? parseInt(n[0], 10) : r.charCodeAt(r.length - 1) || 0;
-}
-
-// Devolve o conjunto de ids que são a revisão mais recente do seu documento
-function calcularVigentes(arquivos) {
-  const grupos = {};
-  arquivos.forEach((a) => {
-    const chave = [a.empreendimentoId, a.disciplina, (a.titulo || '').trim().toLowerCase()].join('|');
-    const atual = grupos[chave];
-    if (
-      !atual ||
-      rankRevisao(a.revisao) > rankRevisao(atual.revisao) ||
-      (rankRevisao(a.revisao) === rankRevisao(atual.revisao) && tsMillis(a.enviadoEm) > tsMillis(atual.enviadoEm))
-    ) {
-      grupos[chave] = a;
-    }
-  });
-  return new Set(Object.values(grupos).map((a) => a.id));
-}
-
-function isNovo(arq) {
-  return Date.now() - tsMillis(arq.enviadoEm) < 7 * 86400000;
-}
-
-function BadgesArquivo({ arq, vigente }) {
-  return (
-    <>
-      {vigente ? (
-        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-          Vigente
-        </span>
-      ) : (
-        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
-          Superada
-        </span>
-      )}
-      {isNovo(arq) && (
-        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#7F091A] text-white">Novo</span>
-      )}
-      {arq.extensao && (
-        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded border border-slate-200 text-slate-500">
-          {arq.extensao}
-        </span>
-      )}
-    </>
-  );
-}
-
-/* ============================================================================
-   DOWNLOAD SEGURO: pede uma URL assinada (60 s) à API, que valida login,
-   empresa, empreendimento e prazo. Fallback temporário para a URL antiga.
-============================================================================ */
-async function obterUrlDownload(arq) {
-  try {
-    const token = await auth.currentUser.getIdToken();
-    const r = await fetch('/api/download-url', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ arquivoId: arq.id }),
-    });
-    if (r.ok) return (await r.json()).url;
-    if (r.status === 403) throw new Error('Você não tem permissão para baixar este arquivo.');
-  } catch (e) {
-    if (e.message.startsWith('Você')) throw e;
-    console.warn('API de download indisponível; usando URL pública (inseguro).', e);
-  }
-  return arq.storageUrl;
-}
-
-async function abrirDownload(arq) {
-  try {
-    const url = await obterUrlDownload(arq);
-    if (!window.open(url, '_blank')) window.location.href = url;
-    return true;
-  } catch (e) {
-    notify(e.message || 'Erro ao gerar o link de download.');
-    return false;
-  }
-}
-
-/* ============================================================================
-   ADMIN · VISÃO GERAL
-============================================================================ */
-function Painel({ titulo, vazio, children, total }) {
-  return (
-    <section className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-        <h2 className="text-sm font-bold text-slate-800">{titulo}</h2>
-        <span className="text-xs text-slate-400 tabular-nums">{total}</span>
-      </div>
-      {total === 0 ? (
-        <p className="px-5 py-8 text-sm text-slate-500 text-center">{vazio}</p>
-      ) : (
-        <ul className="divide-y divide-slate-100">{children}</ul>
-      )}
-    </section>
-  );
-}
-
-function VisaoGeral({ empresas, empreendimentos, arquivos, usuarios, logs, onIrPara }) {
-  const agora = Date.now();
-  const DIA = 86400000;
-  const baixados = new Set(logs.map((l) => l.arquivoId));
-  const semDownload = arquivos.filter((a) => !baixados.has(a.id) && agora - tsMillis(a.enviadoEm) > 3 * DIA);
-  const downloads7d = logs.filter((l) => agora - tsMillis(l.baixadoEm) < 7 * DIA).length;
-  const aVencer = usuarios
-    .filter((u) => u.expiraEm && !isUsuarioExpirado(u) && tsMillis(u.expiraEm) - agora < 30 * DIA)
-    .sort((a, b) => tsMillis(a.expiraEm) - tsMillis(b.expiraEm));
-  const dataCurta = (t) => (tsMillis(t) ? new Date(tsMillis(t)).toLocaleDateString('pt-BR') : '—');
-
-  const kpis = [
-    { rotulo: 'Arquivos ativos', valor: arquivos.length },
-    { rotulo: 'Empreendimentos', valor: empreendimentos.length },
-    { rotulo: 'Downloads em 7 dias', valor: downloads7d },
-    { rotulo: 'Entregas sem download (3+ dias)', valor: semDownload.length, alerta: semDownload.length > 0 },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white rounded-xl border border-slate-200 shadow-sm divide-x divide-y lg:divide-y-0 divide-slate-200">
-        {kpis.map((k) => (
-          <div key={k.rotulo} className="px-5 py-4">
-            <p className="text-xs text-slate-500">{k.rotulo}</p>
-            <p className={`mt-1 text-3xl font-semibold tabular-nums ${k.alerta ? 'text-[#7F091A]' : 'text-slate-900'}`}>
-              {k.valor}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Painel
-          titulo="Entregas que o cliente ainda não baixou"
-          total={semDownload.length}
-          vazio="Tudo o que foi publicado há mais de 3 dias já foi baixado."
-        >
-          {semDownload.slice(0, 6).map((a) => (
-            <li key={a.id} className="px-5 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900 truncate">{a.titulo}</p>
-                <p className="text-xs text-slate-500 truncate">
-                  {a.empresaNome} · {a.revisao} · publicado em {dataCurta(a.enviadoEm)}
-                </p>
-              </div>
-              <button onClick={() => onIrPara('arquivos')} className="text-xs font-semibold text-blue-600 hover:underline shrink-0">
-                Notificar
-              </button>
-            </li>
-          ))}
-        </Painel>
-
-        <Painel
-          titulo="Acessos que vencem em 30 dias"
-          total={aVencer.length}
-          vazio="Nenhum acesso temporário perto de vencer."
-        >
-          {aVencer.slice(0, 6).map((u) => (
-            <li key={u.id} className="px-5 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900 truncate">{u.nome}</p>
-                <p className="text-xs text-slate-500 truncate">{u.empresa}</p>
-              </div>
-              <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded shrink-0">
-                até {dataCurta(u.expiraEm)}
-              </span>
-            </li>
-          ))}
-        </Painel>
-
-        <Painel titulo="Últimas entregas" total={Math.min(arquivos.length, 6)} vazio="Nenhum arquivo publicado ainda.">
-          {arquivos.slice(0, 6).map((a) => (
-            <li key={a.id} className="px-5 py-3">
-              <p className="text-sm font-medium text-slate-900 truncate">{a.titulo}</p>
-              <p className="text-xs text-slate-500 truncate">
-                {a.empreendimentoNome} · {a.revisao} · {dataCurta(a.enviadoEm)}
-              </p>
-            </li>
-          ))}
-        </Painel>
-
-        <Painel titulo="Últimos downloads" total={Math.min(logs.length, 6)} vazio="Nenhum download registrado ainda.">
-          {logs.slice(0, 6).map((l) => (
-            <li key={l.id} className="px-5 py-3">
-              <p className="text-sm font-medium text-slate-900 truncate">{l.arquivoNome}</p>
-              <p className="text-xs text-slate-500 truncate">
-                {l.clienteNome} · {tsMillis(l.baixadoEm) ? new Date(tsMillis(l.baixadoEm)).toLocaleString('pt-BR') : 'agora'}
-              </p>
-            </li>
-          ))}
-        </Painel>
-      </div>
-    </div>
-  );
-}
-
 /* Helpers de Expiração */
 function isUsuarioExpirado(userData) {
   if (!userData || !userData.expiraEm) return false;
@@ -420,7 +138,7 @@ function formatarDataExpiracao(expiraEm) {
   return dateObj.toLocaleDateString('pt-BR');
 }
 
-function AppInner() {
+export default function App() {
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
@@ -688,7 +406,7 @@ function AppInner() {
    PAINEL ADMINISTRATIVO (GRUPO PRECISION)
 ============================================================================ */
 function AdminDashboard({ userProfile, onLogout }) {
-  const [activeTab, setActiveTab] = useState('visao');
+  const [activeTab, setActiveTab] = useState('arquivos');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [empresas, setEmpresas] = useState([]);
@@ -734,15 +452,22 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [editEmpsPermitidos, setEditEmpsPermitidos] = useState([]);
   const [editPrazoModo, setEditPrazoModo] = useState('MANTER');
   const [editDataCustom, setEditDataCustom] = useState('');
+  const [editSenhaProvisoria, setEditSenhaProvisoria] = useState('');
   const [salvandoPermissoes, setSalvandoPermissoes] = useState(false);
   const [enviandoLinkResetModal, setEnviandoLinkResetModal] = useState(false);
 
-  // Novo Empreendimento
+  // Gestão de Empreendimentos (Tabela Pesquisável + Modal Cadastro/Edição + Modal Acervo)
+  const [formEmpOpen, setFormEmpOpen] = useState(false);
+  const [editEmpId, setEditEmpId] = useState(null);
   const [empEmpresaId, setEmpEmpresaId] = useState('');
   const [empNome, setEmpNome] = useState('');
   const [empLocal, setEmpLocal] = useState('');
   const [empStatus, setEmpStatus] = useState('Em Andamento');
   const [salvandoEmp, setSalvandoEmp] = useState(false);
+  const [buscaEmpreendimentos, setBuscaEmpreendimentos] = useState('');
+  const [filtroStatusEmp, setFiltroStatusEmp] = useState('');
+  const [dossieEmpModal, setDossieEmpModal] = useState(null);
+  const [filtroDiscDossie, setFiltroDiscDossie] = useState('TODAS');
 
   // Upload Arquivo
   const [upEmpId, setUpEmpId] = useState('');
@@ -805,62 +530,69 @@ function AdminDashboard({ userProfile, onLogout }) {
   const carregarDados = useCallback(async () => {
     setLoading(true);
     try {
-      const ler = async (nome, q) =>
-        (await getDocs(q || collection(db, nome))).docs.map((d) => ({ id: d.id, ...d.data() }));
-      const porNome = (campo) => (a, b) => (a[campo] || '').localeCompare(b[campo] || '', 'pt-BR');
-      const porData = (campo) => (a, b) => (b[campo]?.seconds || 0) - (a[campo]?.seconds || 0);
-      const carregarTudo = () =>
-        Promise.all([
-          ler('empresas'),
-          ler('users', query(collection(db, 'users'), where('role', '==', 'client'))),
-          ler('empreendimentos'),
-          ler('arquivos'),
-          ler('historico_entregas'),
-          ler('disciplinas'),
-          ler('logs_download'),
-        ]);
+      const snapEmpresas = await getDocs(collection(db, 'empresas'));
+      const listaEmpresas = snapEmpresas.docs.map((d) => ({ id: d.id, ...d.data() }));
+      listaEmpresas.sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
 
-      let [listaEmpresas, listaUsers, listaEmps, listaArqs, listaHist, listaDiscs, listaLogs] =
-        await carregarTudo();
+      const qUsers = query(collection(db, 'users'), where('role', '==', 'client'));
+      const snapUsers = await getDocs(qUsers);
+      const listaUsers = snapUsers.docs.map((d) => ({ id: d.id, ...d.data() }));
+      listaUsers.sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
 
-      const houveLimpeza = await executarLimpezaAutomaticaSilenciosa(listaUsers, listaArqs, listaHist);
+      const snapEmps = await getDocs(collection(db, 'empreendimentos'));
+      const listaEmps = snapEmps.docs.map((d) => ({ id: d.id, ...d.data() }));
+      listaEmps.sort((a, b) => (a.nomeObra || '').localeCompare(b.nomeObra || '', 'pt-BR'));
+
+      const snapArqs = await getDocs(collection(db, 'arquivos'));
+      const listaArqs = snapArqs.docs.map((d) => ({ id: d.id, ...d.data() }));
+      listaArqs.sort((a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0));
+
+      const snapHist = await getDocs(collection(db, 'historico_entregas'));
+      const listaHist = snapHist.docs.map((d) => ({ id: d.id, ...d.data() }));
+      listaHist.sort((a, b) => (b.dataPublicacao?.seconds || 0) - (a.dataPublicacao?.seconds || 0));
+
+      const houveLimpeza = await executarLimpezaAutomaticaSilenciosa(
+        listaUsers,
+        listaArqs,
+        listaHist
+      );
       if (houveLimpeza) {
-        [listaEmpresas, listaUsers, listaEmps, listaArqs, listaHist, listaDiscs, listaLogs] =
-          await carregarTudo();
+        return carregarDados();
       }
 
-      // Migração: apaga senhas provisórias que versões anteriores gravaram em texto puro
-      listaUsers
-        .filter((u) => u.senhaProvisoria)
-        .forEach((u) =>
-          updateDoc(doc(db, 'users', u.id), { senhaProvisoria: deleteField() }).catch(console.error)
-        );
+      setEmpresas(listaEmpresas);
+      setUsuarios(listaUsers);
+      setEmpreendimentos(listaEmps);
+      setArquivos(listaArqs);
+      setHistorico(listaHist);
 
+      const snapDiscs = await getDocs(collection(db, 'disciplinas'));
+      let listaDiscs = snapDiscs.docs.map((d) => ({ id: d.id, ...d.data() }));
       if (listaDiscs.length === 0) {
-        listaDiscs = await Promise.all(
-          DISCIPLINAS_PADRAO.map(async (nome) => {
-            const ref = await addDoc(collection(db, 'disciplinas'), { nome, criadoEm: serverTimestamp() });
-            return { id: ref.id, nome };
-          })
-        );
+        for (const nomePadrao of DISCIPLINAS_PADRAO) {
+          const docRef = await addDoc(collection(db, 'disciplinas'), {
+            nome: nomePadrao,
+            criadoEm: serverTimestamp(),
+          });
+          listaDiscs.push({ id: docRef.id, nome: nomePadrao });
+        }
+      }
+      listaDiscs.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+      setDisciplinas(listaDiscs);
+      if (listaDiscs.length > 0 && !upDisciplina) {
+        setUpDisciplina(listaDiscs[0].nome);
       }
 
-      setEmpresas(listaEmpresas.sort(porNome('nome')));
-      setUsuarios(listaUsers.sort(porNome('nome')));
-      setEmpreendimentos(listaEmps.sort(porNome('nomeObra')));
-      setArquivos(listaArqs.sort(porData('enviadoEm')));
-      setHistorico(listaHist.sort(porData('dataPublicacao')));
-      setLogs(listaLogs.sort(porData('baixadoEm')));
-      listaDiscs.sort(porNome('nome'));
-      setDisciplinas(listaDiscs);
-      setUpDisciplina((atual) => atual || listaDiscs[0]?.nome || '');
+      const snapLogs = await getDocs(collection(db, 'logs_download'));
+      const listaLogs = snapLogs.docs.map((d) => ({ id: d.id, ...d.data() }));
+      listaLogs.sort((a, b) => (b.baixadoEm?.seconds || 0) - (a.baixadoEm?.seconds || 0));
+      setLogs(listaLogs);
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
-      notify('Erro ao carregar os dados. Verifique a conexão e recarregue a página.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [upDisciplina]);
 
   useEffect(() => {
     carregarDados();
@@ -879,7 +611,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     return Timestamp.fromDate(d);
   };
 
-  /* --- Helper de Envio de Credenciais por E-mail com Senha Real --- */
+  /* --- Helper de Envio de Credenciais por E-mail com URL Oficial Fixa --- */
   const dispararEmailCredenciaisProvisorio = ({
     nomeUsuario,
     emailUsuario,
@@ -888,7 +620,6 @@ function AdminDashboard({ userProfile, onLogout }) {
     textoValidade,
     escopoProjetos,
   }) => {
-    const portalUrl = window.location.origin;
     const assunto = encodeURIComponent(
       `[Grupo Precision] Credenciais de Acesso ao Portal PrecManager — ${nomeEmpresa}`
     );
@@ -901,7 +632,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       `Olá, ${nomeUsuario}!\n\n` +
         `Seu acesso ao portal técnico PrecManager da Grupo Precision foi liberado.\n\n` +
         `DADOS DE ACESSO:\n` +
-        `• Portal: ${portalUrl}\n` +
+        `• Portal: ${PORTAL_URL}\n` +
         `• Empresa: ${nomeEmpresa}\n` +
         `• Login (E-mail): ${emailUsuario}\n` +
         linhaSenha +
@@ -946,7 +677,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const handleSalvarEmpresa = async (e) => {
     e.preventDefault();
     if (!empCadastroNome.trim()) {
-      notify('Informe pelo menos o Nome / Razão Social da empresa.');
+      alert('Informe pelo menos o Nome / Razão Social da empresa.');
       return;
     }
     setSalvandoEmpresa(true);
@@ -968,13 +699,13 @@ function AdminDashboard({ userProfile, onLogout }) {
           ...dadosEmpresa,
           atualizadoEm: serverTimestamp(),
         });
-        notify('Dados da empresa atualizados com sucesso!');
+        alert('Dados da empresa atualizados com sucesso!');
       } else {
         await addDoc(collection(db, 'empresas'), {
           ...dadosEmpresa,
           criadoEm: serverTimestamp(),
         });
-        notify('Empresa cadastrada com sucesso!');
+        alert('Empresa cadastrada com sucesso!');
       }
 
       setFormEmpresaOpen(false);
@@ -982,7 +713,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       await carregarDados();
     } catch (err) {
       console.error('Erro Firestore empresas:', err);
-      notify(
+      alert(
         'Não foi possível salvar a empresa no banco de dados.\n\n' +
           'Detalhe técnico: ' +
           (err.message || err.code)
@@ -997,7 +728,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     const usersVinculados = usuarios.filter((u) => u.empresaId === emp.id).length;
 
     if (obrasVinculadas > 0 || usersVinculados > 0) {
-      notify(
+      alert(
         `Não é possível excluir "${emp.nome}" enquanto houver ${obrasVinculadas} empreendimento(s) e ${usersVinculados} usuário(s) vinculados a ela.`
       );
       return;
@@ -1010,7 +741,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       await carregarDados();
     } catch (err) {
       console.error(err);
-      notify('Erro ao excluir empresa: ' + err.message);
+      alert('Erro ao excluir empresa: ' + err.message);
     }
   };
 
@@ -1024,19 +755,19 @@ function AdminDashboard({ userProfile, onLogout }) {
   const handleCriarUsuario = async (e) => {
     e.preventDefault();
     if (!userEmpresaId) {
-      notify('Selecione a empresa à qual este usuário pertence.');
+      alert('Selecione a empresa à qual este usuário pertence.');
       return;
     }
     if (userSenha.length < 6) {
-      notify('A senha provisória deve ter no mínimo 6 caracteres.');
+      alert('A senha provisória deve ter no mínimo 6 caracteres.');
       return;
     }
     if (!userAcessoTotal && userEmpsPermitidos.length === 0) {
-      notify('Selecione pelo menos um empreendimento permitido ou marque "Acesso Total".');
+      alert('Selecione pelo menos um empreendimento permitido ou marque "Acesso Total".');
       return;
     }
     if (userPrazoDias === 'CUSTOM' && !userDataCustom) {
-      notify('Informe a data limite de expiração.');
+      alert('Informe a data limite de expiração.');
       return;
     }
 
@@ -1057,6 +788,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         empresaId: userEmpresaId,
         empresa: empresaObj ? empresaObj.nome : '',
         email: userEmail.trim(),
+        senhaProvisoria: userSenha,
         role: 'client',
         acessoTotal: userAcessoTotal,
         empreendimentosPermitidos: userAcessoTotal ? [] : userEmpsPermitidos,
@@ -1096,7 +828,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       carregarDados();
     } catch (err) {
       console.error(err);
-      notify('Erro ao criar usuário: ' + (err.message || 'Verifique se o e-mail já está em uso.'));
+      alert('Erro ao criar usuário: ' + (err.message || 'Verifique se o e-mail já está em uso.'));
     } finally {
       setSalvandoUser(false);
     }
@@ -1118,7 +850,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     dispararEmailCredenciaisProvisorio({
       nomeUsuario: u.nome,
       emailUsuario: u.email,
-      senhaUsuario: null,
+      senhaUsuario: u.senhaProvisoria || null,
       nomeEmpresa: u.empresa,
       textoValidade,
       escopoProjetos,
@@ -1131,6 +863,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     setEditEmpsPermitidos(u.empreendimentosPermitidos || []);
     setEditPrazoModo('MANTER');
     setEditDataCustom('');
+    setEditSenhaProvisoria(u.senhaProvisoria || '');
   };
 
   const toggleEmpPermitidoEdicao = (empId) => {
@@ -1142,7 +875,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const handleSalvarPermissoes = async () => {
     if (!editUserModal) return;
     if (!editAcessoTotal && editEmpsPermitidos.length === 0) {
-      notify('Selecione ao menos um empreendimento ou ative o Acesso Total.');
+      alert('Selecione ao menos um empreendimento ou ative o Acesso Total.');
       return;
     }
     setSalvandoPermissoes(true);
@@ -1150,6 +883,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       const payload = {
         acessoTotal: editAcessoTotal,
         empreendimentosPermitidos: editAcessoTotal ? [] : editEmpsPermitidos,
+        senhaProvisoria: editSenhaProvisoria.trim(),
       };
       if (editPrazoModo !== 'MANTER') {
         payload.expiraEm = calcularTimestampExpiracao(editPrazoModo, editDataCustom);
@@ -1159,7 +893,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       carregarDados();
     } catch (err) {
       console.error(err);
-      notify('Erro ao atualizar permissões.');
+      alert('Erro ao atualizar permissões.');
     } finally {
       setSalvandoPermissoes(false);
     }
@@ -1170,44 +904,96 @@ function AdminDashboard({ userProfile, onLogout }) {
     setEnviandoLinkResetModal(true);
     try {
       await sendPasswordResetEmail(auth, editUserModal.email);
-      notify(
+      alert(
         `Link oficial de redefinição de senha enviado para ${editUserModal.email}!\n\nO usuário poderá criar uma nova senha diretamente pelo link recebido.`
       );
     } catch (err) {
       console.error(err);
-      notify('Erro ao disparar link de redefinição: ' + err.message);
+      alert('Erro ao disparar link de redefinição: ' + err.message);
     } finally {
       setEnviandoLinkResetModal(false);
     }
   };
 
-  /* --- Handlers Empreendimentos --- */
-  const handleCriarEmpreendimento = async (e) => {
+  /* --- Handlers Empreendimentos (Modal Cadastro/Edição + Dossiê) --- */
+  const abrirNovoEmpreendimento = () => {
+    setEditEmpId(null);
+    setEmpEmpresaId('');
+    setEmpNome('');
+    setEmpLocal('');
+    setEmpStatus('Em Andamento');
+    setFormEmpOpen(true);
+  };
+
+  const abrirEdicaoEmpreendimento = (emp) => {
+    setEditEmpId(emp.id);
+    setEmpEmpresaId(emp.empresaId || '');
+    setEmpNome(emp.nomeObra || '');
+    setEmpLocal(emp.localizacao || '');
+    setEmpStatus(emp.status || 'Em Andamento');
+    setFormEmpOpen(true);
+  };
+
+  const handleSalvarEmpreendimento = async (e) => {
     e.preventDefault();
     if (!empEmpresaId) {
-      notify('Selecione a empresa proprietária.');
+      alert('Selecione a empresa proprietária.');
       return;
     }
     setSalvandoEmp(true);
     try {
       const empresaObj = empresas.find((emp) => emp.id === empEmpresaId);
-      await addDoc(collection(db, 'empreendimentos'), {
+      const dadosObra = {
         empresaId: empEmpresaId,
         empresaNome: empresaObj ? empresaObj.nome : '',
         nomeObra: empNome.trim(),
         localizacao: empLocal.trim(),
         status: empStatus,
-        criadoEm: serverTimestamp(),
-      });
+      };
+
+      if (editEmpId) {
+        await updateDoc(doc(db, 'empreendimentos', editEmpId), {
+          ...dadosObra,
+          atualizadoEm: serverTimestamp(),
+        });
+        alert('Empreendimento atualizado com sucesso!');
+      } else {
+        await addDoc(collection(db, 'empreendimentos'), {
+          ...dadosObra,
+          criadoEm: serverTimestamp(),
+        });
+        alert('Empreendimento cadastrado com sucesso!');
+      }
+
+      setFormEmpOpen(false);
+      setEditEmpId(null);
       setEmpNome('');
       setEmpLocal('');
-      carregarDados();
-      notify('Empreendimento cadastrado com sucesso!');
+      await carregarDados();
     } catch (err) {
       console.error(err);
-      notify('Erro ao cadastrar empreendimento: ' + err.message);
+      alert('Erro ao salvar empreendimento: ' + err.message);
     } finally {
       setSalvandoEmp(false);
+    }
+  };
+
+  const handleExcluirEmpreendimento = async (emp) => {
+    const arqsVinculados = arquivos.filter((a) => a.empreendimentoId === emp.id).length;
+    if (arqsVinculados > 0) {
+      alert(
+        `Não é possível excluir "${emp.nomeObra}" enquanto houver ${arqsVinculados} arquivo(s) ativo(s) dentro dele. Remova os arquivos primeiro.`
+      );
+      return;
+    }
+    if (!window.confirm(`Deseja realmente excluir o empreendimento "${emp.nomeObra}"?`)) return;
+
+    try {
+      await deleteDoc(doc(db, 'empreendimentos', emp.id));
+      await carregarDados();
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao excluir empreendimento: ' + err.message);
     }
   };
 
@@ -1217,7 +1003,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     const nomeLimpo = novaDisciplinaNome.trim();
     if (!nomeLimpo) return;
     if (disciplinas.some((d) => d.nome.toLowerCase() === nomeLimpo.toLowerCase())) {
-      notify('Já existe uma disciplina cadastrada com esse nome.');
+      alert('Já existe uma disciplina cadastrada com esse nome.');
       return;
     }
     setSalvandoDisc(true);
@@ -1231,7 +1017,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       setUpDisciplina(nomeLimpo);
     } catch (err) {
       console.error(err);
-      notify('Erro ao cadastrar disciplina.');
+      alert('Erro ao cadastrar disciplina.');
     } finally {
       setSalvandoDisc(false);
     }
@@ -1251,7 +1037,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       await carregarDados();
     } catch (err) {
       console.error(err);
-      notify('Erro ao editar disciplina.');
+      alert('Erro ao editar disciplina.');
     }
   };
 
@@ -1262,7 +1048,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       await carregarDados();
     } catch (err) {
       console.error(err);
-      notify('Erro ao excluir disciplina.');
+      alert('Erro ao excluir disciplina.');
     }
   };
 
@@ -1270,25 +1056,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const handleUploadArquivo = async (e) => {
     e.preventDefault();
     if (!upEmpId || !upFile) {
-      notify('Selecione o empreendimento e o arquivo.');
-      return;
-    }
-    const erroArquivo = validarArquivo(upFile);
-    if (erroArquivo) {
-      notify(erroArquivo);
-      return;
-    }
-    const tituloFinal = (upTitulo.trim() || upFile.name).toLowerCase();
-    const revisaoFinal = upRevisao.trim().toUpperCase();
-    const duplicado = arquivos.find(
-      (a) =>
-        a.empreendimentoId === upEmpId &&
-        a.disciplina === (upDisciplina || 'Geral') &&
-        (a.titulo || '').trim().toLowerCase() === tituloFinal &&
-        a.revisao === revisaoFinal
-    );
-    if (duplicado) {
-      notify(`Erro: já existe a revisão ${revisaoFinal} de "${duplicado.titulo}". Use a próxima revisão (ex.: R01).`);
+      alert('Selecione o empreendimento e o arquivo.');
       return;
     }
     setUploading(true);
@@ -1355,10 +1123,10 @@ function AdminDashboard({ userProfile, onLogout }) {
       setUpFile(null);
       document.getElementById('file-input').value = '';
       carregarDados();
-      notify('Arquivo publicado com sucesso!');
+      alert('Arquivo publicado com sucesso!');
     } catch (err) {
       console.error(err);
-      notify('Erro no upload: ' + err.message);
+      alert('Erro no upload: ' + err.message);
     } finally {
       setUploading(false);
     }
@@ -1388,7 +1156,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       carregarDados();
     } catch (err) {
       console.error(err);
-      notify('Erro ao excluir arquivo.');
+      alert('Erro ao excluir arquivo.');
     }
   };
 
@@ -1402,12 +1170,11 @@ function AdminDashboard({ userProfile, onLogout }) {
     );
 
     if (destinatarios.length === 0) {
-      notify('Nenhum usuário ativo possui permissão para este empreendimento.');
+      alert('Nenhum usuário ativo possui permissão para este empreendimento.');
       return;
     }
 
     const emails = destinatarios.map((u) => u.email).join(',');
-    const portalUrl = window.location.origin;
     const assunto = encodeURIComponent(
       `[Grupo Precision] Novo arquivo disponível - ${arq.empreendimentoNome} (${arq.revisao})`
     );
@@ -1418,7 +1185,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         `• Documento: ${arq.titulo}\n` +
         `• Disciplina: ${arq.disciplina}\n` +
         `• Revisão: ${arq.revisao}\n\n` +
-        `Acesse a plataforma com seu login individual para realizar o download:\n${portalUrl}\n\n` +
+        `Acesse a plataforma com seu login individual para realizar o download:\n${PORTAL_URL}\n\n` +
         `Atenciosamente,\nEquipe Técnica - Grupo Precision`
     );
 
@@ -1429,7 +1196,6 @@ function AdminDashboard({ userProfile, onLogout }) {
     {
       title: 'Operacional',
       items: [
-        { id: 'visao', label: 'Visão Geral', icon: LayoutDashboard, count: null },
         { id: 'arquivos', label: 'Entregas & Arquivos', icon: FileText, count: arquivos.length },
         { id: 'empresas', label: 'Empresas Clientes', icon: Building2, count: empresas.length },
         { id: 'empreendimentos', label: 'Empreendimentos', icon: FolderKanban, count: empreendimentos.length },
@@ -1458,7 +1224,15 @@ function AdminDashboard({ userProfile, onLogout }) {
       (emp.telefone || '').toLowerCase().includes(buscaEmpresas.toLowerCase())
   );
 
-  const vigentes = useMemo(() => calcularVigentes(arquivos), [arquivos]);
+  const empreendimentosFiltrados = empreendimentos.filter((emp) => {
+    const termo = buscaEmpreendimentos.toLowerCase();
+    const matchBusca =
+      (emp.nomeObra || '').toLowerCase().includes(termo) ||
+      (emp.empresaNome || '').toLowerCase().includes(termo) ||
+      (emp.localizacao || '').toLowerCase().includes(termo);
+    const matchStatus = !filtroStatusEmp || emp.status === filtroStatusEmp;
+    return matchBusca && matchStatus;
+  });
 
   const arquivosFiltrados = filtroEmpresa
     ? arquivos.filter((a) => a.empresaId === filtroEmpresa)
@@ -1527,13 +1301,13 @@ function AdminDashboard({ userProfile, onLogout }) {
                       <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
                       <span className="truncate">{item.label}</span>
                     </span>
-                    {item.count !== null && (<span
+                    <span
                       className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
                         active ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-400'
                       }`}
                     >
                       {item.count}
-                    </span>)}
+                    </span>
                   </button>
                 );
               })}
@@ -1586,17 +1360,6 @@ function AdminDashboard({ userProfile, onLogout }) {
             <div className="text-center py-12 text-slate-500">Carregando dados da plataforma...</div>
           ) : (
             <>
-              {activeTab === 'visao' && (
-                <VisaoGeral
-                  empresas={empresas}
-                  empreendimentos={empreendimentos}
-                  arquivos={arquivos}
-                  usuarios={usuarios}
-                  logs={logs}
-                  onIrPara={setActiveTab}
-                />
-              )}
-
               {/* ABA 1: ENTREGAS & ARQUIVOS */}
               {activeTab === 'arquivos' && (
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
@@ -1741,7 +1504,6 @@ function AdminDashboard({ userProfile, onLogout }) {
                                 <span className="text-xs font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">
                                   {arq.revisao}
                                 </span>
-                                <BadgesArquivo arq={arq} vigente={vigentes.has(arq.id)} />
                                 <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                                   {arq.disciplina}
                                 </span>
@@ -1763,14 +1525,15 @@ function AdminDashboard({ userProfile, onLogout }) {
                                 <Mail className="w-3.5 h-3.5" />
                                 Notificar
                               </button>
-                              <button
-                                onClick={() => abrirDownload(arq)}
+                              <a
+                                href={arq.storageUrl}
+                                target="_blank"
+                                rel="noreferrer"
                                 className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200"
                                 title="Baixar arquivo"
-                                aria-label="Baixar arquivo"
                               >
                                 <Download className="w-4 h-4" />
-                              </button>
+                              </a>
                               <button
                                 onClick={() => handleExcluirArquivo(arq)}
                                 className="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200"
@@ -1920,109 +1683,152 @@ function AdminDashboard({ userProfile, onLogout }) {
                 </div>
               )}
 
-              {/* ABA 3: EMPREENDIMENTOS */}
+              {/* ABA 3: EMPREENDIMENTOS (LISTA PESQUISÁVEL + ACESSO AOS ARQUIVOS DA OBRA) */}
               {activeTab === 'empreendimentos' && (
-                <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-                  <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm h-fit">
-                    <h2 className="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
-                      <Plus className="w-5 h-5 text-blue-600" />
-                      Novo Empreendimento
-                    </h2>
-                    <form onSubmit={handleCriarEmpreendimento} className="space-y-4">
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="block text-xs font-semibold text-slate-600">
-                            Empresa Proprietária *
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveTab('empresas');
-                              abrirNovoCadastroEmpresa();
-                            }}
-                            className="text-[11px] font-semibold text-blue-600 hover:underline"
-                          >
-                            + Nova Empresa
-                          </button>
-                        </div>
-                        <select
-                          required
-                          value={empEmpresaId}
-                          onChange={(e) => setEmpEmpresaId(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                        >
-                          <option value="">Selecione a empresa...</option>
-                          {empresas.map((emp) => (
-                            <option key={emp.id} value={emp.id}>
-                              {emp.nome}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          Nome do Empreendimento / Obra *
-                        </label>
+                <div className="space-y-6">
+                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">
+                        Empreendimentos & Obras ({empreendimentos.length})
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Pesquise por obra ou empresa cliente e clique em "Acessar Arquivos" para ver as entregas disponibilizadas.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                      <div className="relative sm:w-64">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                         <input
                           type="text"
-                          required
-                          value={empNome}
-                          onChange={(e) => setEmpNome(e.target.value)}
-                          placeholder="Ex: Loteamento Jardim das Acácias"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                          value={buscaEmpreendimentos}
+                          onChange={(e) => setBuscaEmpreendimentos(e.target.value)}
+                          placeholder="Buscar obra, cliente, cidade..."
+                          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          Cidade / Localização
-                        </label>
-                        <input
-                          type="text"
-                          value={empLocal}
-                          onChange={(e) => setEmpLocal(e.target.value)}
-                          placeholder="Ex: Lorena - SP"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          Status
-                        </label>
-                        <select
-                          value={empStatus}
-                          onChange={(e) => setEmpStatus(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                        >
-                          <option value="Em Andamento">Em Andamento</option>
-                          <option value="Concluído / Entregue">Concluído / Entregue</option>
-                        </select>
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={salvandoEmp}
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition"
+
+                      <select
+                        value={filtroStatusEmp}
+                        onChange={(e) => setFiltroStatusEmp(e.target.value)}
+                        className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
                       >
-                        {salvandoEmp ? 'Salvando...' : 'Cadastrar Empreendimento'}
+                        <option value="">Todos os Status</option>
+                        <option value="Em Andamento">Em Andamento</option>
+                        <option value="Concluído / Entregue">Concluído / Entregue</option>
+                      </select>
+
+                      <button
+                        onClick={abrirNovoEmpreendimento}
+                        className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition shadow-sm shrink-0"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Novo Empreendimento
                       </button>
-                    </form>
+                    </div>
                   </div>
 
-                  <div className="xl:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 h-fit">
-                    {empreendimentos.map((emp) => (
-                      <div
-                        key={emp.id}
-                        className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-2"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700">
-                            {emp.status}
-                          </span>
-                          <span className="text-xs text-slate-400">{emp.localizacao}</span>
-                        </div>
-                        <h3 className="font-bold text-slate-900">{emp.nomeObra}</h3>
-                        <p className="text-xs font-medium text-slate-500">{emp.empresaNome}</p>
+                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+                    {empreendimentosFiltrados.length === 0 ? (
+                      <div className="p-12 text-center space-y-2">
+                        <FolderKanban className="w-8 h-8 text-slate-400 mx-auto" />
+                        <p className="text-sm font-semibold text-slate-700">
+                          Nenhum empreendimento encontrado
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Ajuste os filtros de busca ou clique em "+ Novo Empreendimento".
+                        </p>
                       </div>
-                    ))}
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                              <th className="py-3.5 px-4">Empreendimento / Localização</th>
+                              <th className="py-3.5 px-4">Empresa Cliente</th>
+                              <th className="py-3.5 px-4">Status</th>
+                              <th className="py-3.5 px-4">Acervo</th>
+                              <th className="py-3.5 px-4 text-right">Ações</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 text-sm">
+                            {empreendimentosFiltrados.map((emp) => {
+                              const arqsDaObra = arquivos.filter(
+                                (a) => a.empreendimentoId === emp.id
+                              );
+                              const concluido = emp.status === 'Concluído / Entregue';
+
+                              return (
+                                <tr key={emp.id} className="hover:bg-slate-50 transition">
+                                  <td className="py-3.5 px-4">
+                                    <button
+                                      onClick={() => {
+                                        setFiltroDiscDossie('TODAS');
+                                        setDossieEmpModal(emp);
+                                      }}
+                                      className="font-bold text-slate-900 hover:text-blue-600 text-left transition"
+                                    >
+                                      {emp.nomeObra}
+                                    </button>
+                                    <p className="text-xs text-slate-500">
+                                      {emp.localizacao || 'Localização não informada'}
+                                    </p>
+                                  </td>
+                                  <td className="py-3.5 px-4 font-medium text-slate-700 text-xs">
+                                    {emp.empresaNome || '—'}
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <span
+                                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                        concluido
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          : 'bg-blue-50 text-blue-700 border border-blue-200'
+                                      }`}
+                                    >
+                                      {emp.status}
+                                    </span>
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <span className="text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 text-slate-700">
+                                      {arqsDaObra.length} arquivo(s)
+                                    </span>
+                                  </td>
+                                  <td className="py-3.5 px-4 text-right">
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <button
+                                        onClick={() => {
+                                          setFiltroDiscDossie('TODAS');
+                                          setDossieEmpModal(emp);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition shadow-xs"
+                                        title="Ver arquivos disponibilizados neste empreendimento"
+                                      >
+                                        <FolderOpen className="w-3.5 h-3.5" />
+                                        Acessar ({arqsDaObra.length})
+                                      </button>
+                                      <button
+                                        onClick={() => abrirEdicaoEmpreendimento(emp)}
+                                        className="p-1.5 rounded-lg text-slate-600 hover:bg-blue-50 hover:text-blue-600 border border-transparent hover:border-blue-200 transition"
+                                        title="Editar empreendimento"
+                                      >
+                                        <Pencil className="w-4 h-4" />
+                                      </button>
+                                      <button
+                                        onClick={() => handleExcluirEmpreendimento(emp)}
+                                        className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition"
+                                        title="Excluir empreendimento"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -2550,6 +2356,320 @@ function AdminDashboard({ userProfile, onLogout }) {
         </main>
       </div>
 
+      {/* MODAL: CADASTRO / EDIÇÃO DE EMPREENDIMENTO */}
+      {formEmpOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">
+                  {editEmpId ? 'Editar Empreendimento' : 'Novo Empreendimento'}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Vincule o empreendimento à empresa cliente proprietária.
+                </p>
+              </div>
+              <button
+                onClick={() => setFormEmpOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarEmpreendimento} className="p-6 space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Empresa Proprietária *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormEmpOpen(false);
+                      setActiveTab('empresas');
+                      abrirNovoCadastroEmpresa();
+                    }}
+                    className="text-[11px] font-semibold text-blue-600 hover:underline"
+                  >
+                    + Nova Empresa
+                  </button>
+                </div>
+                <select
+                  required
+                  value={empEmpresaId}
+                  onChange={(e) => setEmpEmpresaId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="">Selecione a empresa...</option>
+                  {empresas.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Nome do Empreendimento / Obra *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={empNome}
+                  onChange={(e) => setEmpNome(e.target.value)}
+                  placeholder="Ex: Loteamento Jardim das Acácias"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Cidade / Localização
+                </label>
+                <input
+                  type="text"
+                  value={empLocal}
+                  onChange={(e) => setEmpLocal(e.target.value)}
+                  placeholder="Ex: Lorena - SP"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Status
+                </label>
+                <select
+                  value={empStatus}
+                  onChange={(e) => setEmpStatus(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="Em Andamento">Em Andamento</option>
+                  <option value="Concluído / Entregue">Concluído / Entregue</option>
+                </select>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFormEmpOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={salvandoEmp}
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  {salvandoEmp
+                    ? 'Salvando...'
+                    : editEmpId
+                    ? 'Salvar Alterações'
+                    : 'Cadastrar Empreendimento'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: DOSSIÊ / ACERVO INTERNO DO EMPREENDIMENTO */}
+      {dossieEmpModal && (() => {
+        const arqsDesteEmp = arquivos.filter((a) => a.empreendimentoId === dossieEmpModal.id);
+        const disciplinasDesteEmp = [...new Set(arqsDesteEmp.map((a) => a.disciplina))].sort(
+          (a, b) => a.localeCompare(b, 'pt-BR')
+        );
+        const arqsFiltradosDossie =
+          filtroDiscDossie === 'TODAS'
+            ? arqsDesteEmp
+            : arqsDesteEmp.filter((a) => a.disciplina === filtroDiscDossie);
+
+        const usuariosAutorizadosObra = usuarios.filter(
+          (u) =>
+            u.empresaId === dossieEmpModal.empresaId &&
+            (u.acessoTotal !== false ||
+              (u.empreendimentosPermitidos || []).includes(dossieEmpModal.id))
+        );
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl max-w-4xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
+              <div className="px-6 py-5 bg-slate-900 text-white flex items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                      {dossieEmpModal.status}
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      {dossieEmpModal.localizacao || 'Local não informado'}
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-lg mt-1.5">{dossieEmpModal.nomeObra}</h3>
+                  <p className="text-xs text-slate-300">
+                    Empresa Cliente: <strong>{dossieEmpModal.empresaNome}</strong>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      const empId = dossieEmpModal.id;
+                      setDossieEmpModal(null);
+                      setUpEmpId(empId);
+                      setActiveTab('arquivos');
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Publicar Arquivo Aqui
+                  </button>
+                  <button
+                    onClick={() => setDossieEmpModal(null)}
+                    className="p-2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-6 space-y-6">
+                {/* Usuários com acesso a este empreendimento */}
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                  <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                    Usuários com Acesso Liberado ({usuariosAutorizadosObra.length})
+                  </h4>
+                  {usuariosAutorizadosObra.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      Nenhum usuário desta empresa está vinculado a este empreendimento ainda.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {usuariosAutorizadosObra.map((u) => (
+                        <span
+                          key={u.id}
+                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700"
+                        >
+                          <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                          <strong>{u.nome}</strong>
+                          <span className="text-slate-400 font-mono">({u.email})</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Filtro de Disciplina dentro do Empreendimento */}
+                <div className="space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      Arquivos Disponibilizados ({arqsFiltradosDossie.length})
+                    </h4>
+
+                    {disciplinasDesteEmp.length > 0 && (
+                      <select
+                        value={filtroDiscDossie}
+                        onChange={(e) => setFiltroDiscDossie(e.target.value)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      >
+                        <option value="TODAS">Todas as Disciplinas ({arqsDesteEmp.length})</option>
+                        {disciplinasDesteEmp.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  {arqsFiltradosDossie.length === 0 ? (
+                    <div className="p-10 rounded-xl border border-dashed border-slate-300 text-center space-y-2">
+                      <HardDrive className="w-7 h-7 text-slate-400 mx-auto" />
+                      <p className="text-sm font-semibold text-slate-700">
+                        Nenhum arquivo publicado neste empreendimento
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Clique em "Publicar Arquivo Aqui" no topo para enviar plantas ou memoriais.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                      {arqsFiltradosDossie.map((arq) => {
+                        const dataEnvio = arq.enviadoEm?.seconds
+                          ? new Date(arq.enviadoEm.seconds * 1000).toLocaleDateString('pt-BR')
+                          : 'Recente';
+
+                        return (
+                          <div
+                            key={arq.id}
+                            className="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">
+                                  {arq.revisao}
+                                </span>
+                                <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                                  {arq.disciplina}
+                                </span>
+                                <span className="text-xs text-slate-400">
+                                  {arq.extensao} • {arq.tamanho} • {dataEnvio}
+                                </span>
+                              </div>
+                              <p className="font-semibold text-sm text-slate-900">{arq.titulo}</p>
+                              <p className="text-[11px] font-mono text-slate-400">
+                                {arq.nomeArquivo}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                onClick={() => handleNotificarUsuariosDaObra(arq)}
+                                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
+                              >
+                                <Mail className="w-3.5 h-3.5" />
+                                Notificar
+                              </button>
+                              <a
+                                href={arq.storageUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200"
+                                title="Baixar arquivo"
+                              >
+                                <Download className="w-4 h-4" />
+                              </a>
+                              <button
+                                onClick={() => handleExcluirArquivo(arq)}
+                                className="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200"
+                                title="Remover arquivo"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-3 border-t border-slate-200 flex justify-end">
+                  <button
+                    onClick={() => setDossieEmpModal(null)}
+                    className="px-5 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* MODAL: FORMULÁRIO COMPLETO DE CADASTRO / EDIÇÃO DE EMPRESA */}
       {formEmpresaOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -2889,14 +3009,18 @@ function AdminDashboard({ userProfile, onLogout }) {
             </div>
 
             <div className="p-6 space-y-4">
-              {/* Gestão de Senha do Usuário */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                   <KeyRound className="w-3.5 h-3.5 text-blue-600" />
-                  Senha do usuário</label>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Por segurança, senhas não ficam armazenadas. Envie o link oficial abaixo para o próprio usuário definir uma nova senha.
-                </p>
+                  Senha Provisória de Referência (para reenvio)
+                </label>
+                <input
+                  type="text"
+                  value={editSenhaProvisoria}
+                  onChange={(e) => setEditSenhaProvisoria(e.target.value)}
+                  placeholder="Digite a senha provisória para constar no e-mail"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-mono"
+                />
                 <button
                   type="button"
                   onClick={handleDispararResetOficialModal}
@@ -2910,7 +3034,6 @@ function AdminDashboard({ userProfile, onLogout }) {
                 </button>
               </div>
 
-              {/* Ajuste de Prazo */}
               <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
                 <label className="block text-xs font-bold text-slate-800">
                   Validade Atual: {formatarDataExpiracao(editUserModal.expiraEm)}
@@ -3071,8 +3194,6 @@ function ClientDashboard({ userProfile, onLogout }) {
   }, [userProfile]);
 
   const handleDownloadComProtocolo = async (arq) => {
-    const liberado = await abrirDownload(arq);
-    if (!liberado) return;
     try {
       await addDoc(collection(db, 'logs_download'), {
         arquivoId: arq.id,
@@ -3085,6 +3206,8 @@ function ClientDashboard({ userProfile, onLogout }) {
     } catch (err) {
       console.error('Erro ao registrar protocolo:', err);
     }
+
+    window.open(arq.storageUrl, '_blank');
   };
 
   const toggleExpandEmp = (empId) => {
@@ -3113,9 +3236,6 @@ function ClientDashboard({ userProfile, onLogout }) {
     setMobileMenuOpen(false);
   };
 
-  const [mostrarAnteriores, setMostrarAnteriores] = useState(false);
-  const vigentes = useMemo(() => calcularVigentes(arquivos), [arquivos]);
-
   const arquivosVisiveis = arquivos.filter((arq) => {
     const matchEmp = selectedEmp === 'TODOS' || arq.empreendimentoId === selectedEmp;
     const matchDisc = selectedDisc === 'TODAS' || arq.disciplina === selectedDisc;
@@ -3123,8 +3243,7 @@ function ClientDashboard({ userProfile, onLogout }) {
       arq.titulo.toLowerCase().includes(busca.toLowerCase()) ||
       arq.disciplina.toLowerCase().includes(busca.toLowerCase()) ||
       arq.nomeArquivo.toLowerCase().includes(busca.toLowerCase());
-    const matchVigencia = mostrarAnteriores || vigentes.has(arq.id);
-    return matchEmp && matchDisc && matchBusca && matchVigencia;
+    return matchEmp && matchDisc && matchBusca;
   });
 
   const empAtualObj = empreendimentos.find((e) => e.id === selectedEmp);
@@ -3368,17 +3487,7 @@ function ClientDashboard({ userProfile, onLogout }) {
               </p>
             </div>
 
-            <div className="flex flex-col gap-2 w-full sm:w-80">
-              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={mostrarAnteriores}
-                  onChange={(e) => setMostrarAnteriores(e.target.checked)}
-                  className="rounded border-slate-300"
-                />
-                Mostrar revisões anteriores
-              </label>
-              <div className="relative w-full">
+            <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
               <input
                 type="text"
@@ -3387,7 +3496,6 @@ function ClientDashboard({ userProfile, onLogout }) {
                 placeholder="Buscar documento, prancha, DWG..."
                 className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
-              </div>
             </div>
           </div>
 
@@ -3411,16 +3519,13 @@ function ClientDashboard({ userProfile, onLogout }) {
                 return (
                   <div
                     key={arq.id}
-                    className={`bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                      vigentes.has(arq.id) ? '' : 'opacity-70'
-                    }`}
+                    className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-blue-600 text-white">
                           {arq.revisao}
                         </span>
-                        <BadgesArquivo arq={arq} vigente={vigentes.has(arq.id)} />
                         <span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-slate-100 text-slate-700">
                           {arq.disciplina}
                         </span>
@@ -3453,14 +3558,5 @@ function ClientDashboard({ userProfile, onLogout }) {
         </main>
       </div>
     </div>
-  );
-}
-
-export default function App() {
-  return (
-    <>
-      <AppInner />
-      <ToastHost />
-    </>
   );
 }
