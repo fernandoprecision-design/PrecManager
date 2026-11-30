@@ -4,6 +4,7 @@ import {
   signOut,
   onAuthStateChanged,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
 } from 'firebase/auth';
 import {
   collection,
@@ -56,6 +57,8 @@ import {
   Phone,
   MapPin,
   UserCheck,
+  KeyRound,
+  ArrowLeft,
 } from 'lucide-react';
 
 const DISCIPLINAS_PADRAO = [
@@ -143,6 +146,12 @@ export default function App() {
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
+  // Estados para "Esqueci minha senha"
+  const [modoRecuperarSenha, setModoRecuperarSenha] = useState(false);
+  const [emailRecuperacao, setEmailRecuperacao] = useState('');
+  const [enviandoReset, setEnviandoReset] = useState(false);
+  const [mensagemReset, setMensagemReset] = useState('');
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
@@ -194,6 +203,35 @@ export default function App() {
     }
   };
 
+  const handleRecuperarSenha = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setMensagemReset('');
+    if (!emailRecuperacao.trim()) {
+      setLoginError('Informe seu e-mail cadastrado.');
+      return;
+    }
+
+    setEnviandoReset(true);
+    try {
+      await sendPasswordResetEmail(auth, emailRecuperacao.trim());
+      setMensagemReset(
+        'Enviamos um link de redefinição de senha para o seu e-mail. Verifique sua caixa de entrada e a pasta de spam.'
+      );
+    } catch (err) {
+      console.error(err);
+      if (err.code === 'auth/user-not-found') {
+        setLoginError('Nenhuma conta encontrada com este e-mail.');
+      } else if (err.code === 'auth/invalid-email') {
+        setLoginError('Formato de e-mail inválido.');
+      } else {
+        setLoginError('Não foi possível enviar o e-mail de recuperação. Tente novamente.');
+      }
+    } finally {
+      setEnviandoReset(false);
+    }
+  };
+
   const handleLogout = async () => {
     await signOut(auth);
   };
@@ -227,55 +265,129 @@ export default function App() {
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="p-8 space-y-5">
-            {loginError && (
-              <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{loginError}</span>
+          {modoRecuperarSenha ? (
+            <form onSubmit={handleRecuperarSenha} className="p-8 space-y-5">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Redefinir Senha</h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Digite o e-mail cadastrado para receber o link de criação de uma nova senha.
+                </p>
               </div>
-            )}
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
-                E-mail de Acesso
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="usuario@empresa.com.br"
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
-              />
-            </div>
+              {loginError && (
+                <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{loginError}</span>
+                </div>
+              )}
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
-                Senha
-              </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
-              />
-            </div>
+              {mensagemReset && (
+                <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                  <span>{mensagemReset}</span>
+                </div>
+              )}
 
-            <button
-              type="submit"
-              disabled={loggingIn}
-              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold rounded-lg text-sm transition shadow-sm"
-            >
-              {loggingIn ? 'Autenticando...' : 'Acessar Plataforma'}
-            </button>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
+                  E-mail Cadastrado
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={emailRecuperacao}
+                  onChange={(e) => setEmailRecuperacao(e.target.value)}
+                  placeholder="usuario@empresa.com.br"
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+                />
+              </div>
 
-            <div className="pt-2 flex items-center justify-center gap-1.5 text-xs text-slate-400">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Grupo Precision • Entrega Técnica Rastreada</span>
-            </div>
-          </form>
+              <button
+                type="submit"
+                disabled={enviandoReset}
+                className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold rounded-lg text-sm transition shadow-sm"
+              >
+                {enviandoReset ? 'Enviando link...' : 'Enviar Link de Redefinição'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setModoRecuperarSenha(false);
+                  setLoginError('');
+                  setMensagemReset('');
+                }}
+                className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-600 transition pt-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Voltar para o Login
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleLogin} className="p-8 space-y-5">
+              {loginError && (
+                <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{loginError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
+                  E-mail de Acesso
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="usuario@empresa.com.br"
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                    Senha
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailRecuperacao(email);
+                      setLoginError('');
+                      setMensagemReset('');
+                      setModoRecuperarSenha(true);
+                    }}
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                  >
+                    Esqueci minha senha
+                  </button>
+                </div>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold rounded-lg text-sm transition shadow-sm"
+              >
+                {loggingIn ? 'Autenticando...' : 'Acessar Plataforma'}
+              </button>
+
+              <div className="pt-2 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span>Grupo Precision • Entrega Técnica Rastreada</span>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     );
@@ -332,13 +444,15 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [userDataCustom, setUserDataCustom] = useState('');
   const [salvandoUser, setSalvandoUser] = useState(false);
 
-  // Modal Edição de Permissões & Prazo
+  // Modal Edição de Permissões, Senha Provisória & Prazo
   const [editUserModal, setEditUserModal] = useState(null);
   const [editAcessoTotal, setEditAcessoTotal] = useState(true);
   const [editEmpsPermitidos, setEditEmpsPermitidos] = useState([]);
   const [editPrazoModo, setEditPrazoModo] = useState('MANTER');
   const [editDataCustom, setEditDataCustom] = useState('');
+  const [editSenhaProvisoria, setEditSenhaProvisoria] = useState('');
   const [salvandoPermissoes, setSalvandoPermissoes] = useState(false);
+  const [enviandoLinkResetModal, setEnviandoLinkResetModal] = useState(false);
 
   // Novo Empreendimento
   const [empEmpresaId, setEmpEmpresaId] = useState('');
@@ -489,7 +603,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     return Timestamp.fromDate(d);
   };
 
-  /* --- Helper Provisório de Envio de Credenciais por E-mail (mailto:) --- */
+  /* --- Helper de Envio de Credenciais por E-mail com Senha Real --- */
   const dispararEmailCredenciaisProvisorio = ({
     nomeUsuario,
     emailUsuario,
@@ -504,8 +618,8 @@ function AdminDashboard({ userProfile, onLogout }) {
     );
 
     const linhaSenha = senhaUsuario
-      ? `• Senha Provisória: ${senhaUsuario}\n`
-      : `• Senha: A mesma definida no seu cadastro inicial\n`;
+      ? `• Senha de Acesso: ${senhaUsuario}\n`
+      : `• Senha: Utilize a senha cadastrada (ou clique em "Esqueci minha senha" na tela de login)\n`;
 
     const corpo = encodeURIComponent(
       `Olá, ${nomeUsuario}!\n\n` +
@@ -517,7 +631,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         linhaSenha +
         `• Escopo Liberado: ${escopoProjetos}\n` +
         `• Validade do Acesso: ${textoValidade}\n\n` +
-        `Por segurança, recomendamos salvar uma cópia local dos arquivos técnicos baixados.\n\n` +
+        `Caso deseje alterar sua senha a qualquer momento, utilize a opção "Esqueci minha senha" na tela inicial de login.\n\n` +
         `Atenciosamente,\nEquipe Técnica - Grupo Precision`
     );
 
@@ -667,6 +781,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         empresaId: userEmpresaId,
         empresa: empresaObj ? empresaObj.nome : '',
         email: userEmail.trim(),
+        senhaProvisoria: userSenha,
         role: 'client',
         acessoTotal: userAcessoTotal,
         empreendimentosPermitidos: userAcessoTotal ? [] : userEmpsPermitidos,
@@ -686,7 +801,6 @@ function AdminDashboard({ userProfile, onLogout }) {
             .filter(Boolean)
             .join(', ');
 
-      // Disparo provisório abrindo o e-mail já preenchido para teste
       dispararEmailCredenciaisProvisorio({
         nomeUsuario: userNome.trim(),
         emailUsuario: userEmail.trim(),
@@ -729,7 +843,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     dispararEmailCredenciaisProvisorio({
       nomeUsuario: u.nome,
       emailUsuario: u.email,
-      senhaUsuario: null,
+      senhaUsuario: u.senhaProvisoria || null,
       nomeEmpresa: u.empresa,
       textoValidade,
       escopoProjetos,
@@ -742,6 +856,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     setEditEmpsPermitidos(u.empreendimentosPermitidos || []);
     setEditPrazoModo('MANTER');
     setEditDataCustom('');
+    setEditSenhaProvisoria(u.senhaProvisoria || '');
   };
 
   const toggleEmpPermitidoEdicao = (empId) => {
@@ -761,6 +876,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       const payload = {
         acessoTotal: editAcessoTotal,
         empreendimentosPermitidos: editAcessoTotal ? [] : editEmpsPermitidos,
+        senhaProvisoria: editSenhaProvisoria.trim(),
       };
       if (editPrazoModo !== 'MANTER') {
         payload.expiraEm = calcularTimestampExpiracao(editPrazoModo, editDataCustom);
@@ -773,6 +889,22 @@ function AdminDashboard({ userProfile, onLogout }) {
       alert('Erro ao atualizar permissões.');
     } finally {
       setSalvandoPermissoes(false);
+    }
+  };
+
+  const handleDispararResetOficialModal = async () => {
+    if (!editUserModal?.email) return;
+    setEnviandoLinkResetModal(true);
+    try {
+      await sendPasswordResetEmail(auth, editUserModal.email);
+      alert(
+        `Link oficial de redefinição de senha enviado para ${editUserModal.email}!\n\nO usuário poderá criar uma nova senha diretamente pelo link recebido.`
+      );
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao disparar link de redefinição: ' + err.message);
+    } finally {
+      setEnviandoLinkResetModal(false);
     }
   };
 
@@ -1784,7 +1916,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                         Usuários Ativos ({usuarios.length})
                       </h2>
                       <span className="text-xs text-slate-500">
-                        Envio provisório via cliente de e-mail
+                        Reenvio de credenciais inclui senha registrada
                       </span>
                     </div>
 
@@ -1843,7 +1975,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                   <div className="inline-flex items-center gap-1.5">
                                     <button
                                       onClick={() => handleReenviarAcessoUsuario(u)}
-                                      title="Abrir e-mail com dados de acesso"
+                                      title="Abrir e-mail com dados de acesso e senha"
                                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition"
                                     >
                                       <Mail className="w-3.5 h-3.5" />
@@ -2432,13 +2564,13 @@ function AdminDashboard({ userProfile, onLogout }) {
         </div>
       )}
 
-      {/* MODAL DE EDIÇÃO DE PERMISSÕES E PRAZO */}
+      {/* MODAL DE EDIÇÃO DE PERMISSÕES, SENHA PROVISÓRIA E PRAZO */}
       {editUserModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
             <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-base">Permissões & Prazo de Acesso</h3>
+                <h3 className="font-bold text-base">Permissões, Senha & Prazo</h3>
                 <p className="text-xs text-slate-400">
                   {editUserModal.nome} • {editUserModal.empresa}
                 </p>
@@ -2452,6 +2584,33 @@ function AdminDashboard({ userProfile, onLogout }) {
             </div>
 
             <div className="p-6 space-y-4">
+              {/* Gestão de Senha do Usuário */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <KeyRound className="w-3.5 h-3.5 text-blue-600" />
+                  Senha Provisória de Referência (para reenvio)
+                </label>
+                <input
+                  type="text"
+                  value={editSenhaProvisoria}
+                  onChange={(e) => setEditSenhaProvisoria(e.target.value)}
+                  placeholder="Digite a senha provisória para constar no e-mail"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={handleDispararResetOficialModal}
+                  disabled={enviandoLinkResetModal}
+                  className="w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 transition flex items-center justify-center gap-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  {enviandoLinkResetModal
+                    ? 'Enviando link oficial...'
+                    : 'Enviar Link Oficial de Redefinição ao Usuário'}
+                </button>
+              </div>
+
+              {/* Ajuste de Prazo */}
               <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
                 <label className="block text-xs font-bold text-slate-800">
                   Validade Atual: {formatarDataExpiracao(editUserModal.expiraEm)}
