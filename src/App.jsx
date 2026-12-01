@@ -795,6 +795,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [filtroDiscDossie, setFiltroDiscDossie] = useState('TODAS');
   const [usuarioParaVincularDossie, setUsuarioParaVincularDossie] = useState('');
   const [buscaUsuarioDossie, setBuscaUsuarioDossie] = useState('');
+  const [empresaSelecionadaDossie, setEmpresaSelecionadaDossie] = useState(null);
   const [vinculandoUsuarioDossie, setVinculandoUsuarioDossie] = useState(false);
 
   // Upload Arquivo
@@ -1423,33 +1424,53 @@ function AdminDashboard({ userProfile, onLogout }) {
 
   const handleDesvincularUsuarioDoProjeto = async (emp, userObj) => {
     if (!emp || !userObj) return;
-    const possuiVinculoEspecifico = (userObj.empreendimentosPermitidos || []).includes(emp.id);
-    if (
-      !possuiVinculoEspecifico &&
-      userObj.empresaId === emp.empresaId &&
-      userObj.acessoTotal !== false
-    ) {
-      notify(
-        `"${userObj.nome}" herda "Acesso Total" da empresa proprietária (${emp.empresaNome}). Para restringir este usuário, edite-o na aba Usuários & Prazos.`
-      );
-      return;
-    }
+
+    const isProprietarioAcessoTotal =
+      userObj.empresaId === emp.empresaId && userObj.acessoTotal !== false;
+
+    const msgConfirm = isProprietarioAcessoTotal
+      ? `Remover o acesso de "${userObj.nome}" ao empreendimento "${emp.nomeObra}"?\n\nComo ele possuía "Acesso Total" na ${emp.empresaNome}, passará a ter acesso restrito apenas aos demais projetos da empresa.`
+      : `Remover o acesso de "${userObj.nome}" (${userObj.empresa}) ao empreendimento "${emp.nomeObra}"?`;
+
+    if (!window.confirm(msgConfirm)) return;
 
     try {
       const listaAtual = Array.isArray(userObj.empreendimentosPermitidos)
         ? userObj.empreendimentosPermitidos
         : [];
-      const novaLista = listaAtual.filter((id) => id !== emp.id);
 
-      await updateDoc(doc(db, 'users', userObj.id), {
-        empreendimentosPermitidos: novaLista,
-      });
+      if (isProprietarioAcessoTotal) {
+        const outrosEmpsDaEmpresa = empreendimentos
+          .filter((o) => o.empresaId === emp.empresaId && o.id !== emp.id)
+          .map((o) => o.id);
+        const novaLista = [...new Set([...listaAtual.filter((id) => id !== emp.id), ...outrosEmpsDaEmpresa])];
 
-      setUsuarios((prev) =>
-        prev.map((u) =>
-          u.id === userObj.id ? { ...u, empreendimentosPermitidos: novaLista } : u
-        )
-      );
+        await updateDoc(doc(db, 'users', userObj.id), {
+          acessoTotal: false,
+          empreendimentosPermitidos: novaLista,
+        });
+
+        setUsuarios((prev) =>
+          prev.map((u) =>
+            u.id === userObj.id
+              ? { ...u, acessoTotal: false, empreendimentosPermitidos: novaLista }
+              : u
+          )
+        );
+      } else {
+        const novaLista = listaAtual.filter((id) => id !== emp.id);
+
+        await updateDoc(doc(db, 'users', userObj.id), {
+          empreendimentosPermitidos: novaLista,
+        });
+
+        setUsuarios((prev) =>
+          prev.map((u) =>
+            u.id === userObj.id ? { ...u, empreendimentosPermitidos: novaLista } : u
+          )
+        );
+      }
+
       notify(`Acesso de "${userObj.nome}" removido deste empreendimento.`);
     } catch (err) {
       console.error('Erro ao desvincular usuário:', err);
@@ -2403,6 +2424,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                         setFiltroDiscDossie('TODAS');
                                         setBuscaUsuarioDossie('');
                                         setUsuarioParaVincularDossie('');
+                                        setEmpresaSelecionadaDossie(null);
                                         setDossieEmpModal(emp);
                                       }}
                                       className="font-bold text-slate-900 hover:text-zinc-950 text-left transition"
@@ -2439,6 +2461,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                                           setFiltroDiscDossie('TODAS');
                                           setBuscaUsuarioDossie('');
                                           setUsuarioParaVincularDossie('');
+                                          setEmpresaSelecionadaDossie(null);
                                           setDossieEmpModal(emp);
                                         }}
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] text-white transition shadow-xs"
@@ -3389,23 +3412,31 @@ function AdminDashboard({ userProfile, onLogout }) {
                         Equipe & Colaboradores com Acesso ({usuariosAutorizadosObra.length})
                       </h4>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Pesquise e vincule colaboradores ou usuários de qualquer empresa a este projeto.
+                        Pesquise por usuário ou empresa para localizar e vincular colaboradores ao projeto.
                       </p>
                     </div>
 
-                    <div className="relative w-full sm:w-72">
+                    <div className="relative w-full sm:w-80">
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                       <input
                         type="text"
                         value={buscaUsuarioDossie}
-                        onChange={(e) => setBuscaUsuarioDossie(e.target.value)}
-                        placeholder="Pesquisar colaborador, nome ou empresa..."
+                        onChange={(e) => {
+                          setBuscaUsuarioDossie(e.target.value);
+                          if (!e.target.value.trim()) {
+                            setEmpresaSelecionadaDossie(null);
+                          }
+                        }}
+                        placeholder="Buscar por usuário ou empresa..."
                         className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#2B547E]/30 focus:border-[#2B547E]"
                       />
                       {buscaUsuarioDossie && (
                         <button
                           type="button"
-                          onClick={() => setBuscaUsuarioDossie('')}
+                          onClick={() => {
+                            setBuscaUsuarioDossie('');
+                            setEmpresaSelecionadaDossie(null);
+                          }}
                           className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700"
                           title="Limpar pesquisa"
                         >
@@ -3415,62 +3446,198 @@ function AdminDashboard({ userProfile, onLogout }) {
                     </div>
                   </div>
 
-                  {/* Lista interativa de usuários/colaboradores disponíveis para adicionar ao projeto */}
-                  <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                        {buscaUsuarioDossie.trim()
-                          ? `Resultados da pesquisa (${usuariosDisponiveisParaVincular.length})`
-                          : `Disponíveis para vincular ao projeto (${usuariosDisponiveisParaVincular.length})`}
-                      </span>
-                    </div>
+                  {/* Resultados da pesquisa: somente visível quando o usuário digita algo */}
+                  {buscaUsuarioDossie.trim() !== '' && (() => {
+                    const termo = buscaUsuarioDossie.trim().toLowerCase();
+                    const empresasEncontradas = empresas.filter(
+                      (emp) =>
+                        (emp.nome || '').toLowerCase().includes(termo) ||
+                        (emp.cnpj || '').toLowerCase().includes(termo)
+                    );
+                    const usuariosEncontrados = usuariosDisponiveisParaVincular.filter(
+                      (u) =>
+                        (u.nome || '').toLowerCase().includes(termo) ||
+                        (u.email || '').toLowerCase().includes(termo) ||
+                        (u.empresa || '').toLowerCase().includes(termo)
+                    );
 
-                    {usuariosDisponiveisParaVincular.length === 0 ? (
-                      <p className="text-xs text-slate-400 py-1">
-                        {buscaUsuarioDossie.trim()
-                          ? `Nenhum usuário ou colaborador disponível encontrado para "${buscaUsuarioDossie}".`
-                          : 'Todos os usuários cadastrados já estão vinculados a este empreendimento.'}
-                      </p>
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
-                        {usuariosDisponiveisParaVincular.map((u) => {
-                          const externo = u.empresaId !== dossieEmpModal.empresaId;
-                          return (
-                            <div
-                              key={u.id}
-                              className="flex items-center justify-between gap-2 p-2 rounded-lg border border-slate-200/90 bg-slate-50/60 hover:bg-slate-100/70 transition"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-xs font-bold text-slate-800 truncate">
-                                    {u.nome}
-                                  </span>
-                                  {u.role === 'collaborator' && (
-                                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.2 rounded bg-[#2B547E]/10 text-[#2B547E]">
-                                      Colaborador
+                    const usuariosDaEmpresaClicada = empresaSelecionadaDossie
+                      ? usuarios.filter((u) => u.empresaId === empresaSelecionadaDossie.id)
+                      : [];
+
+                    return (
+                      <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-3 shadow-xs">
+                        {/* Empresas encontradas na pesquisa */}
+                        {empresasEncontradas.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                              Empresas encontradas — clique para ver os usuários ({empresasEncontradas.length})
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {empresasEncontradas.map((emp) => {
+                                const selecionada = empresaSelecionadaDossie?.id === emp.id;
+                                const qtdUsersEmp = usuarios.filter(
+                                  (u) => u.empresaId === emp.id
+                                ).length;
+                                return (
+                                  <button
+                                    key={emp.id}
+                                    type="button"
+                                    onClick={() =>
+                                      setEmpresaSelecionadaDossie(selecionada ? null : emp)
+                                    }
+                                    className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border transition ${
+                                      selecionada
+                                        ? 'bg-[#2B547E] text-white border-[#2B547E] font-semibold'
+                                        : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200'
+                                    }`}
+                                  >
+                                    <Building2 className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{emp.nome}</span>
+                                    <span
+                                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                                        selecionada
+                                          ? 'bg-white/20 text-white'
+                                          : 'bg-slate-200/80 text-slate-600'
+                                      }`}
+                                    >
+                                      {qtdUsersEmp} usuário(s)
                                     </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-slate-500 truncate">
-                                  {externo ? `Empresa: ${u.empresa}` : u.empresa}
-                                </p>
-                              </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
 
+                        {/* Caixa secundária com os usuários cadastrados dentro da empresa selecionada */}
+                        {empresaSelecionadaDossie && (
+                          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-bold text-slate-700">
+                                Usuários cadastrados em: {empresaSelecionadaDossie.nome}
+                              </span>
                               <button
                                 type="button"
-                                disabled={vinculandoUsuarioDossie}
-                                onClick={() => handleVincularUsuarioAoProjeto(dossieEmpModal, u.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#2B547E] hover:bg-[#224365] disabled:bg-zinc-300 text-white transition shrink-0"
+                                onClick={() => setEmpresaSelecionadaDossie(null)}
+                                className="text-[11px] text-slate-400 hover:text-slate-700"
                               >
-                                <Plus className="w-3 h-3" />
-                                Vincular
+                                Fechar caixa
                               </button>
                             </div>
-                          );
-                        })}
+
+                            {usuariosDaEmpresaClicada.length === 0 ? (
+                              <p className="text-xs text-slate-400">
+                                Nenhum usuário cadastrado nesta empresa.
+                              </p>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {usuariosDaEmpresaClicada.map((u) => {
+                                  const jaVinculado = idsJaAutorizados.has(u.id);
+                                  return (
+                                    <div
+                                      key={u.id}
+                                      className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span className="text-xs font-bold text-slate-800 truncate">
+                                            {u.nome}
+                                          </span>
+                                          {u.role === 'collaborator' && (
+                                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.2 rounded bg-[#2B547E]/10 text-[#2B547E]">
+                                              Colaborador
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="text-[11px] text-slate-500 font-mono truncate">
+                                          {u.email}
+                                        </p>
+                                      </div>
+
+                                      {jaVinculado ? (
+                                        <span className="text-[10px] font-semibold px-2 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                                          Já vinculado
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={vinculandoUsuarioDossie}
+                                          onClick={() =>
+                                            handleVincularUsuarioAoProjeto(dossieEmpModal, u.id)
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#2B547E] hover:bg-[#224365] disabled:bg-zinc-300 text-white transition shrink-0"
+                                        >
+                                          <Plus className="w-3 h-3" />
+                                          Vincular
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Usuários encontrados diretamente pelo nome/e-mail */}
+                        {!empresaSelecionadaDossie && (
+                          <div className="space-y-1.5">
+                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                              Usuários disponíveis encontrados ({usuariosEncontrados.length})
+                            </span>
+                            {usuariosEncontrados.length === 0 ? (
+                              <p className="text-xs text-slate-400">
+                                {empresasEncontradas.length > 0
+                                  ? 'Clique em uma empresa acima para visualizar e vincular seus usuários.'
+                                  : `Nenhum usuário ou empresa encontrado para "${buscaUsuarioDossie}".`}
+                              </p>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
+                                {usuariosEncontrados.map((u) => {
+                                  const externo = u.empresaId !== dossieEmpModal.empresaId;
+                                  return (
+                                    <div
+                                      key={u.id}
+                                      className="flex items-center justify-between gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/70"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span className="text-xs font-bold text-slate-800 truncate">
+                                            {u.nome}
+                                          </span>
+                                          {u.role === 'collaborator' && (
+                                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.2 rounded bg-[#2B547E]/10 text-[#2B547E]">
+                                              Colaborador
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="text-[11px] text-slate-500 truncate">
+                                          {externo ? `Empresa: ${u.empresa}` : u.empresa}
+                                        </p>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        disabled={vinculandoUsuarioDossie}
+                                        onClick={() =>
+                                          handleVincularUsuarioAoProjeto(dossieEmpModal, u.id)
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#2B547E] hover:bg-[#224365] disabled:bg-zinc-300 text-white transition shrink-0"
+                                      >
+                                        <Plus className="w-3 h-3" />
+                                        Vincular
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    );
+                  })()}
 
                   {/* Membros já vinculados ao projeto */}
                   <div className="space-y-2">
@@ -3480,20 +3647,15 @@ function AdminDashboard({ userProfile, onLogout }) {
 
                     {usuariosAutorizadosObra.length === 0 ? (
                       <p className="text-xs text-slate-500">
-                        Nenhum usuário ou colaborador vinculado a este empreendimento ainda.
+                        Nenhum usuário ou colaborador vinculado a este empreendimento ainda. Use a pesquisa acima para adicionar.
                       </p>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {usuariosAutorizadosObra.map((u) => {
                           const isEmpresaExterna = u.empresaId !== dossieEmpModal.empresaId;
                           const isColab = u.role === 'collaborator';
-                          const temVinculoDireto = (u.empreendimentosPermitidos || []).includes(
-                            dossieEmpModal.id
-                          );
                           const isAcessoTotalProprietario =
-                            u.empresaId === dossieEmpModal.empresaId &&
-                            u.acessoTotal !== false &&
-                            !temVinculoDireto;
+                            u.empresaId === dossieEmpModal.empresaId && u.acessoTotal !== false;
 
                           return (
                             <span
@@ -3520,24 +3682,23 @@ function AdminDashboard({ userProfile, onLogout }) {
                                   Colaborador
                                 </span>
                               )}
-                              {isAcessoTotalProprietario ? (
+                              {isAcessoTotalProprietario && (
                                 <span
-                                  title="Usuário da empresa dona com Acesso Total a todos os projetos"
-                                  className="text-[10px] text-slate-400 ml-0.5"
+                                  title="Acesso herdado da empresa proprietária"
+                                  className="text-[10px] text-slate-400"
                                 >
                                   (Acesso Total)
                                 </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDesvincularUsuarioDoProjeto(dossieEmpModal, u)}
-                                  title="Retirar este usuário/colaborador do projeto"
-                                  aria-label={`Retirar ${u.nome} do projeto`}
-                                  className="ml-1 p-0.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => handleDesvincularUsuarioDoProjeto(dossieEmpModal, u)}
+                                title="Retirar acesso deste usuário neste projeto"
+                                aria-label={`Retirar ${u.nome} do projeto`}
+                                className="ml-1 p-0.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
                             </span>
                           );
                         })}
