@@ -762,6 +762,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [userEmpresaId, setUserEmpresaId] = useState('');
   const [userNome, setUserNome] = useState('');
   const [userCargo, setUserCargo] = useState('');
+  const [userRole, setUserRole] = useState('client');
   const [userEmail, setUserEmail] = useState('');
   const [userSenha, setUserSenha] = useState('');
   const [userAcessoTotal, setUserAcessoTotal] = useState(true);
@@ -770,8 +771,9 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [userDataCustom, setUserDataCustom] = useState('');
   const [salvandoUser, setSalvandoUser] = useState(false);
 
-  // Modal Edição de Permissões, Senha Provisória & Prazo
+  // Modal Edição de Permissões, Perfil & Prazo
   const [editUserModal, setEditUserModal] = useState(null);
+  const [editUserRole, setEditUserRole] = useState('client');
   const [editAcessoTotal, setEditAcessoTotal] = useState(true);
   const [editEmpsPermitidos, setEditEmpsPermitidos] = useState([]);
   const [editPrazoModo, setEditPrazoModo] = useState('MANTER');
@@ -863,7 +865,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       const carregarTudo = () =>
         Promise.all([
           ler('empresas'),
-          ler('users', query(collection(db, 'users'), where('role', '==', 'client'))),
+          ler('users', query(collection(db, 'users'), where('role', 'in', ['client', 'collaborator']))),
           ler('empreendimentos'),
           ler('arquivos'),
           ler('historico_entregas'),
@@ -1145,7 +1147,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         empresaId: userEmpresaId,
         empresa: empresaObj ? empresaObj.nome : '',
         email: userEmail.trim(),
-        role: 'client',
+        role: userRole,
         acessoTotal: userAcessoTotal,
         empreendimentosPermitidos: userAcessoTotal ? [] : userEmpsPermitidos,
         expiraEm: expiraEmTimestamp,
@@ -1181,6 +1183,7 @@ function AdminDashboard({ userProfile, onLogout }) {
 
       setUserNome('');
       setUserCargo('');
+      setUserRole('client');
       setUserEmail('');
       setUserSenha('');
       setUserAcessoTotal(true);
@@ -1227,6 +1230,7 @@ function AdminDashboard({ userProfile, onLogout }) {
 
   const abrirEditorPermissoes = (u) => {
     setEditUserModal(u);
+    setEditUserRole(u.role === 'collaborator' ? 'collaborator' : 'client');
     setEditAcessoTotal(u.acessoTotal !== false);
     setEditEmpsPermitidos(u.empreendimentosPermitidos || []);
     setEditPrazoModo('MANTER');
@@ -1248,6 +1252,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     setSalvandoPermissoes(true);
     try {
       const payload = {
+        role: editUserRole,
         acessoTotal: editAcessoTotal,
         empreendimentosPermitidos: editAcessoTotal ? [] : editEmpsPermitidos,
       };
@@ -2057,6 +2062,11 @@ function AdminDashboard({ userProfile, onLogout }) {
                               <h3 className="font-semibold text-slate-900 text-sm">{arq.titulo}</h3>
                               <p className="text-xs text-slate-500">
                                 <strong>{arq.empreendimentoNome}</strong> • {arq.empresaNome}
+                                {arq.enviadoPorNome && (
+                                  <span className="ml-2 text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                    Enviado por {arq.enviadoPorNome}
+                                  </span>
+                                )}
                               </p>
                             </div>
 
@@ -2428,10 +2438,24 @@ function AdminDashboard({ userProfile, onLogout }) {
                             type="text"
                             value={userCargo}
                             onChange={(e) => setUserCargo(e.target.value)}
-                            placeholder="Ex: Cliente Avulso"
+                            placeholder="Ex: Projetista / Cliente"
                             className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                           />
                         </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          Perfil de Permissão *
+                        </label>
+                        <select
+                          value={userRole}
+                          onChange={(e) => setUserRole(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                        >
+                          <option value="client">Cliente (Visualizar e Baixar Arquivos)</option>
+                          <option value="collaborator">Colaborador (Visualizar, Baixar e Enviar Arquivos)</option>
+                        </select>
                       </div>
 
                       <div>
@@ -2593,7 +2617,18 @@ function AdminDashboard({ userProfile, onLogout }) {
                             return (
                               <tr key={u.id} className="odd:bg-white even:bg-[#F5F6F8] hover:bg-[#EAEDF0]/70">
                                 <td className="py-3.5 px-4">
-                                  <p className="font-semibold text-slate-900">{u.nome}</p>
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-semibold text-slate-900">{u.nome}</p>
+                                    {u.role === 'collaborator' ? (
+                                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#2B547E]/10 text-[#2B547E] border border-[#2B547E]/25">
+                                        Colaborador
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200">
+                                        Cliente
+                                      </span>
+                                    )}
+                                  </div>
                                   <p className="text-xs text-slate-500 font-mono">{u.email}</p>
                                   <p className="text-xs font-medium text-zinc-600 mt-0.5">
                                     {u.empresa}
@@ -3731,6 +3766,21 @@ function AdminDashboard({ userProfile, onLogout }) {
                 </button>
               </div>
 
+              {/* Perfil de Permissão */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <label className="block text-xs font-bold text-slate-800">
+                  Perfil de Permissão no Portal
+                </label>
+                <select
+                  value={editUserRole}
+                  onChange={(e) => setEditUserRole(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  <option value="client">Cliente (Visualizar e Baixar Arquivos)</option>
+                  <option value="collaborator">Colaborador (Visualizar, Baixar e Enviar Arquivos)</option>
+                </select>
+              </div>
+
               {/* Ajuste de Prazo */}
               <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
                 <label className="block text-xs font-bold text-slate-800">
@@ -3842,8 +3892,10 @@ function AdminDashboard({ userProfile, onLogout }) {
    PAINEL DO CLIENTE (SIDEBAR LATERAL COM ITENS = PROJETOS E SUBITENS = DISCIPLINAS)
 ============================================================================ */
 function ClientDashboard({ userProfile, onLogout }) {
+  const isColaborador = userProfile.role === 'collaborator';
   const [empreendimentos, setEmpreendimentos] = useState([]);
   const [arquivos, setArquivos] = useState([]);
+  const [disciplinas, setDisciplinas] = useState([]);
   const [selectedEmp, setSelectedEmp] = useState('TODOS');
   const [selectedDisc, setSelectedDisc] = useState('TODAS');
   const [expandedEmps, setExpandedEmps] = useState({});
@@ -3851,57 +3903,195 @@ function ClientDashboard({ userProfile, onLogout }) {
   const [busca, setBusca] = useState('');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const carregarPortalCliente = async () => {
-      setLoading(true);
-      try {
-        if (!userProfile.empresaId) {
-          setLoading(false);
-          return;
-        }
+  // Modal de envio de arquivo pelo Colaborador
+  const [uploadColabOpen, setUploadColabOpen] = useState(false);
+  const [colabEmpId, setColabEmpId] = useState('');
+  const [colabTitulo, setColabTitulo] = useState('');
+  const [colabDisciplina, setColabDisciplina] = useState('');
+  const [colabRevisao, setColabRevisao] = useState('R00');
+  const [colabFile, setColabFile] = useState(null);
+  const [colabUploading, setColabUploading] = useState(false);
 
-        const qEmps = query(
-          collection(db, 'empreendimentos'),
+  const carregarPortalCliente = useCallback(async () => {
+    setLoading(true);
+    try {
+      if (!userProfile.empresaId) {
+        setLoading(false);
+        return;
+      }
+
+      const qEmps = query(
+        collection(db, 'empreendimentos'),
+        where('empresaId', '==', userProfile.empresaId)
+      );
+      const snapEmps = await getDocs(qEmps);
+      let listaEmps = snapEmps.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+      if (userProfile.acessoTotal !== true) {
+        const permitidos = userProfile.empreendimentosPermitidos || [];
+        listaEmps = listaEmps.filter((emp) => permitidos.includes(emp.id));
+      }
+      listaEmps.sort((a, b) => a.nomeObra.localeCompare(b.nomeObra, 'pt-BR'));
+      setEmpreendimentos(listaEmps);
+
+      if (listaEmps.length > 0) {
+        setExpandedEmps((prev) =>
+          Object.keys(prev).length > 0 ? prev : { [listaEmps[0].id]: true }
+        );
+      }
+
+      const idsPermitidos = listaEmps.map((e) => e.id);
+
+      if (idsPermitidos.length > 0) {
+        const qArqs = query(
+          collection(db, 'arquivos'),
           where('empresaId', '==', userProfile.empresaId)
         );
-        const snapEmps = await getDocs(qEmps);
-        let listaEmps = snapEmps.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-        if (userProfile.acessoTotal !== true) {
-          const permitidos = userProfile.empreendimentosPermitidos || [];
-          listaEmps = listaEmps.filter((emp) => permitidos.includes(emp.id));
-        }
-        listaEmps.sort((a, b) => a.nomeObra.localeCompare(b.nomeObra, 'pt-BR'));
-        setEmpreendimentos(listaEmps);
-
-        if (listaEmps.length > 0) {
-          setExpandedEmps({ [listaEmps[0].id]: true });
-        }
-
-        const idsPermitidos = listaEmps.map((e) => e.id);
-
-        if (idsPermitidos.length > 0) {
-          const qArqs = query(
-            collection(db, 'arquivos'),
-            where('empresaId', '==', userProfile.empresaId)
-          );
-          const snapArqs = await getDocs(qArqs);
-          let listaArqs = snapArqs.docs.map((d) => ({ id: d.id, ...d.data() }));
-          listaArqs = listaArqs.filter((arq) => idsPermitidos.includes(arq.empreendimentoId));
-          listaArqs.sort((a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0));
-          setArquivos(listaArqs);
-        } else {
-          setArquivos([]);
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
+        const snapArqs = await getDocs(qArqs);
+        let listaArqs = snapArqs.docs.map((d) => ({ id: d.id, ...d.data() }));
+        listaArqs = listaArqs.filter((arq) => idsPermitidos.includes(arq.empreendimentoId));
+        listaArqs.sort((a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0));
+        setArquivos(listaArqs);
+      } else {
+        setArquivos([]);
       }
-    };
 
-    carregarPortalCliente();
+      if (userProfile.role === 'collaborator') {
+        const snapDiscs = await getDocs(collection(db, 'disciplinas'));
+        let listaDiscs = snapDiscs.docs.map((d) => ({ id: d.id, ...d.data() }));
+        if (listaDiscs.length === 0) {
+          listaDiscs = DISCIPLINAS_PADRAO.map((nome, idx) => ({ id: String(idx), nome }));
+        }
+        listaDiscs.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+        setDisciplinas(listaDiscs);
+        setColabDisciplina((atual) => atual || listaDiscs[0]?.nome || 'Geral / Implantação');
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
   }, [userProfile]);
+
+  useEffect(() => {
+    carregarPortalCliente();
+  }, [carregarPortalCliente]);
+
+  const abrirModalUploadColaborador = () => {
+    const obraInicial =
+      selectedEmp !== 'TODOS' ? selectedEmp : empreendimentos[0]?.id || '';
+    setColabEmpId(obraInicial);
+    setColabTitulo('');
+    setColabDisciplina(
+      selectedDisc !== 'TODAS' ? selectedDisc : disciplinas[0]?.nome || 'Geral / Implantação'
+    );
+    setColabRevisao('R00');
+    setColabFile(null);
+    setUploadColabOpen(true);
+  };
+
+  const handleUploadColaborador = async (e) => {
+    e.preventDefault();
+    if (!colabEmpId || !colabFile) {
+      notify('Selecione o empreendimento e o arquivo.');
+      return;
+    }
+
+    const empObj = empreendimentos.find((item) => item.id === colabEmpId);
+    if (!empObj) {
+      notify('Você não tem permissão para publicar neste empreendimento.');
+      return;
+    }
+
+    const erroArquivo = validarArquivo(colabFile);
+    if (erroArquivo) {
+      notify(erroArquivo);
+      return;
+    }
+
+    const tituloFinal = (colabTitulo.trim() || colabFile.name).toLowerCase();
+    const revisaoFinal = colabRevisao.trim().toUpperCase();
+    const duplicado = arquivos.find(
+      (a) =>
+        a.empreendimentoId === colabEmpId &&
+        a.disciplina === (colabDisciplina || 'Geral') &&
+        (a.titulo || '').trim().toLowerCase() === tituloFinal &&
+        a.revisao === revisaoFinal
+    );
+    if (duplicado) {
+      notify(
+        `Erro: já existe a revisão ${revisaoFinal} de "${duplicado.titulo}". Utilize a próxima revisão (ex.: R01).`
+      );
+      return;
+    }
+
+    setColabUploading(true);
+    try {
+      const extensao = colabFile.name.split('.').pop();
+      const nomeLimpo = colabFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const caminhoStorage = `${empObj.empresaId}/${colabEmpId}/${Date.now()}_${nomeLimpo}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(caminhoStorage, colabFile, {
+          cacheControl: '3600',
+          upsert: false,
+        });
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicData } = supabase.storage
+        .from(STORAGE_BUCKET)
+        .getPublicUrl(caminhoStorage);
+
+      const tamanhoMB = (colabFile.size / (1024 * 1024)).toFixed(2) + ' MB';
+      const assinaturaColaborador = `${userProfile.nome} (${userProfile.empresa})`;
+
+      const docArqRef = await addDoc(collection(db, 'arquivos'), {
+        empreendimentoId: colabEmpId,
+        empreendimentoNome: empObj.nomeObra,
+        empresaId: empObj.empresaId,
+        empresaNome: empObj.empresaNome,
+        titulo: colabTitulo.trim() || colabFile.name,
+        disciplina: colabDisciplina || 'Geral',
+        revisao: revisaoFinal,
+        nomeArquivo: colabFile.name,
+        extensao: extensao.toUpperCase(),
+        tamanho: tamanhoMB,
+        storagePath: caminhoStorage,
+        storageUrl: publicData.publicUrl,
+        enviadoPorId: userProfile.id,
+        enviadoPorNome: assinaturaColaborador,
+        enviadoPorRole: 'collaborator',
+        enviadoEm: serverTimestamp(),
+      });
+
+      await addDoc(collection(db, 'historico_entregas'), {
+        arquivoIdOriginal: docArqRef.id,
+        empresaNome: empObj.empresaNome,
+        empreendimentoNome: empObj.nomeObra,
+        titulo: colabTitulo.trim() || colabFile.name,
+        disciplina: colabDisciplina || 'Geral',
+        revisao: revisaoFinal,
+        nomeArquivoOriginal: colabFile.name,
+        tamanho: tamanhoMB,
+        usuariosLiberados: `Enviado pelo Colaborador: ${assinaturaColaborador}`,
+        statusArquivo: 'Ativo no Portal',
+        dataPublicacao: serverTimestamp(),
+      });
+
+      setUploadColabOpen(false);
+      setColabTitulo('');
+      setColabFile(null);
+      await carregarPortalCliente();
+      notify('Arquivo enviado e publicado no empreendimento com sucesso!');
+    } catch (err) {
+      console.error('Erro upload colaborador:', err);
+      notify('Erro ao enviar arquivo: ' + (err.message || err.code));
+    } finally {
+      setColabUploading(false);
+    }
+  };
 
   const handleDownloadComProtocolo = async (arq) => {
     const liberado = await abrirDownload(arq);
@@ -3984,8 +4174,24 @@ function ClientDashboard({ userProfile, onLogout }) {
         </div>
 
         <div className="flex items-center gap-3">
+          {isColaborador && empreendimentos.length > 0 && (
+            <button
+              onClick={abrirModalUploadColaborador}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] text-white transition shadow-xs"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Enviar Arquivo</span>
+            </button>
+          )}
           <div className="hidden sm:block text-right leading-tight">
-            <p className="text-xs font-semibold text-zinc-800">{userProfile.empresa}</p>
+            <p className="text-xs font-semibold text-zinc-800">
+              {userProfile.empresa}
+              {isColaborador && (
+                <span className="ml-1.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#2B547E]/10 text-[#2B547E]">
+                  Colaborador
+                </span>
+              )}
+            </p>
             <p className="text-[10px] text-zinc-500">
               {userProfile.nome} {userProfile.cargo ? `• ${userProfile.cargo}` : ''}
             </p>
@@ -4278,6 +4484,11 @@ function ClientDashboard({ userProfile, onLogout }) {
                       <p className="text-xs text-slate-500">
                         Empreendimento: <strong>{arq.empreendimentoNome}</strong> • Arquivo:{' '}
                         <span className="font-mono">{arq.nomeArquivo}</span> ({arq.tamanho})
+                        {arq.enviadoPorNome && (
+                          <span className="ml-2 text-[11px] px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200">
+                            Colaboração: {arq.enviadoPorNome}
+                          </span>
+                        )}
                       </p>
                     </div>
 
@@ -4301,6 +4512,126 @@ function ClientDashboard({ userProfile, onLogout }) {
         <span>Base: Grupo Precision • Engenharia e Consultoria</span>
         <span>Portal PrecManager • Acesso Rastreado</span>
       </footer>
+
+      {/* MODAL DE ENVIO DE ARQUIVO PELO COLABORADOR */}
+      {isColaborador && uploadColabOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-[#2D2E32] text-white border-b-2 border-[#2B547E] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Enviar Arquivo ao Empreendimento</h3>
+                <p className="text-xs text-slate-300">
+                  Colaboração técnica • {userProfile.nome}
+                </p>
+              </div>
+              <button
+                onClick={() => setUploadColabOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUploadColaborador} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Empreendimento / Obra *
+                </label>
+                <select
+                  required
+                  value={colabEmpId}
+                  onChange={(e) => setColabEmpId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="">Selecione o empreendimento...</option>
+                  {empreendimentos.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.nomeObra}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Título do Documento *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={colabTitulo}
+                  onChange={(e) => setColabTitulo(e.target.value)}
+                  placeholder="Ex: Levantamento Planialtimétrico - Prancha 01"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Disciplina
+                  </label>
+                  <select
+                    value={colabDisciplina}
+                    onChange={(e) => setColabDisciplina(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                  >
+                    {disciplinas.map((d) => (
+                      <option key={d.id} value={d.nome}>
+                        {d.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Revisão
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={colabRevisao}
+                    onChange={(e) => setColabRevisao(e.target.value)}
+                    placeholder="R00"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm uppercase"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Arquivo (PDF, DWG, ZIP, XLSX) *
+                </label>
+                <input
+                  type="file"
+                  required
+                  onChange={(e) => setColabFile(e.target.files[0])}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-stone-100 file:text-zinc-800 hover:file:bg-stone-200 border border-slate-200 rounded-lg p-1.5"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUploadColabOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={colabUploading}
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] disabled:bg-zinc-400 text-white flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {colabUploading ? 'Enviando...' : 'Publicar Arquivo'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
