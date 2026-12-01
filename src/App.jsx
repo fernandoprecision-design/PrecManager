@@ -793,6 +793,8 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [filtroStatusEmp, setFiltroStatusEmp] = useState('');
   const [dossieEmpModal, setDossieEmpModal] = useState(null);
   const [filtroDiscDossie, setFiltroDiscDossie] = useState('TODAS');
+  const [usuarioParaVincularDossie, setUsuarioParaVincularDossie] = useState('');
+  const [vinculandoUsuarioDossie, setVinculandoUsuarioDossie] = useState(false);
 
   // Upload Arquivo
   const [upEmpId, setUpEmpId] = useState('');
@@ -1149,7 +1151,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         email: userEmail.trim(),
         role: userRole,
         acessoTotal: userAcessoTotal,
-        empreendimentosPermitidos: userAcessoTotal ? [] : userEmpsPermitidos,
+        empreendimentosPermitidos: userEmpsPermitidos,
         expiraEm: expiraEmTimestamp,
         criadoEm: serverTimestamp(),
       });
@@ -1159,12 +1161,19 @@ function AdminDashboard({ userProfile, onLogout }) {
         ? `Válido até ${formatarDataExpiracao(expiraEmTimestamp)}`
         : 'Acesso Permanente';
 
+      const listaNomesExtras = userEmpsPermitidos
+        .map((id) => {
+          const o = empreendimentos.find((item) => item.id === id);
+          if (!o) return null;
+          return o.empresaId !== userEmpresaId ? `${o.nomeObra} (${o.empresaNome})` : o.nomeObra;
+        })
+        .filter(Boolean);
+
       const nomesObrasPermitidas = userAcessoTotal
-        ? 'Todos os empreendimentos da empresa'
-        : userEmpsPermitidos
-            .map((id) => empreendimentos.find((o) => o.id === id)?.nomeObra)
-            .filter(Boolean)
-            .join(', ');
+        ? listaNomesExtras.length > 0
+          ? `Todos os empreendimentos de ${empresaObj?.nome || 'sua empresa'} + Projetos externos: ${listaNomesExtras.join(', ')}`
+          : 'Todos os empreendimentos da empresa'
+        : listaNomesExtras.join(', ');
 
       try {
         await dispararEmailCredenciaisAutomatico({
@@ -1254,7 +1263,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       const payload = {
         role: editUserRole,
         acessoTotal: editAcessoTotal,
-        empreendimentosPermitidos: editAcessoTotal ? [] : editEmpsPermitidos,
+        empreendimentosPermitidos: editEmpsPermitidos,
       };
       if (editPrazoModo !== 'MANTER') {
         payload.expiraEm = calcularTimestampExpiracao(editPrazoModo, editDataCustom);
@@ -1369,6 +1378,74 @@ function AdminDashboard({ userProfile, onLogout }) {
       notify('Erro ao salvar empreendimento: ' + err.message);
     } finally {
       setSalvandoEmp(false);
+    }
+  };
+
+  const handleVincularUsuarioAoProjeto = async (emp) => {
+    if (!emp || !usuarioParaVincularDossie) {
+      notify('Selecione um usuário para vincular a este empreendimento.');
+      return;
+    }
+    const userObj = usuarios.find((u) => u.id === usuarioParaVincularDossie);
+    if (!userObj) return;
+
+    setVinculandoUsuarioDossie(true);
+    try {
+      const listaAtual = Array.isArray(userObj.empreendimentosPermitidos)
+        ? userObj.empreendimentosPermitidos
+        : [];
+      const novaLista = [...new Set([...listaAtual, emp.id])];
+
+      await updateDoc(doc(db, 'users', userObj.id), {
+        empreendimentosPermitidos: novaLista,
+      });
+
+      setUsuarioParaVincularDossie('');
+      await carregarDados();
+      notify(`Usuário "${userObj.nome}" (${userObj.empresa}) vinculado ao projeto "${emp.nomeObra}"!`);
+    } catch (err) {
+      console.error('Erro ao vincular usuário ao projeto:', err);
+      notify('Erro ao vincular usuário: ' + (err.message || err.code));
+    } finally {
+      setVinculandoUsuarioDossie(false);
+    }
+  };
+
+  const handleDesvincularUsuarioDoProjeto = async (emp, userObj) => {
+    if (!emp || !userObj) return;
+    if (
+      userObj.empresaId === emp.empresaId &&
+      userObj.acessoTotal === true
+    ) {
+      notify(
+        `Este usuário possui "Acesso Total" a todos os projetos da empresa proprietária (${emp.empresaNome}). Altere o escopo dele na aba Usuários se desejar restringi-lo.`
+      );
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Remover o acesso de "${userObj.nome}" (${userObj.empresa}) ao empreendimento "${emp.nomeObra}"?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const listaAtual = Array.isArray(userObj.empreendimentosPermitidos)
+        ? userObj.empreendimentosPermitidos
+        : [];
+      const novaLista = listaAtual.filter((id) => id !== emp.id);
+
+      await updateDoc(doc(db, 'users', userObj.id), {
+        empreendimentosPermitidos: novaLista,
+      });
+
+      await carregarDados();
+      notify(`Acesso de "${userObj.nome}" removido deste empreendimento.`);
+    } catch (err) {
+      console.error('Erro ao desvincular usuário:', err);
+      notify('Erro ao remover vínculo: ' + (err.message || err.code));
     }
   };
 
@@ -2548,32 +2625,57 @@ function AdminDashboard({ userProfile, onLogout }) {
                           </label>
                         </div>
 
-                        {!userAcessoTotal && (
-                          <div className="pt-2 border-t border-slate-200 space-y-1.5 max-h-36 overflow-y-auto">
-                            {!userEmpresaId ? (
-                              <p className="text-xs text-amber-600">Selecione uma empresa acima.</p>
-                            ) : empreendimentosDaEmpresaSelecionada.length === 0 ? (
-                              <p className="text-xs text-slate-500">
-                                Nenhum empreendimento nesta empresa.
+                        <div className="pt-2 border-t border-slate-200 space-y-2">
+                          <p className="text-[11px] font-semibold text-slate-600">
+                            {userAcessoTotal
+                              ? 'Projetos de outras empresas em que colabora (opcional):'
+                              : 'Selecione os empreendimentos liberados (próprios ou de outras empresas):'}
+                          </p>
+                          <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                            {empreendimentos
+                              .filter((emp) => !userAcessoTotal || emp.empresaId !== userEmpresaId)
+                              .map((emp) => {
+                                const deOutraEmpresa = userEmpresaId && emp.empresaId !== userEmpresaId;
+                                return (
+                                  <label
+                                    key={emp.id}
+                                    className="flex items-center justify-between gap-2 text-xs text-slate-700 p-1.5 rounded hover:bg-white cursor-pointer"
+                                  >
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={userEmpsPermitidos.includes(emp.id)}
+                                        onChange={() => toggleEmpPermitidoNovo(emp.id)}
+                                        className="rounded text-zinc-800 shrink-0"
+                                      />
+                                      <span className="truncate">
+                            {emp.nomeObra}
+                            {emp.empresaId !== userProfile.empresaId && emp.empresaNome && (
+                              <span className="block text-[10px] font-normal text-zinc-400 truncate">
+                                {emp.empresaNome}
+                              </span>
+                            )}
+                          </span>
+                                    </span>
+                                    <span
+                                      className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                                        deOutraEmpresa
+                                          ? 'bg-amber-50 text-amber-800 border border-amber-200 font-medium'
+                                          : 'bg-zinc-100 text-zinc-500'
+                                      }`}
+                                    >
+                                      {emp.empresaNome}
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            {empreendimentos.filter((emp) => !userAcessoTotal || emp.empresaId !== userEmpresaId).length === 0 && (
+                              <p className="text-xs text-slate-400 italic">
+                                Nenhum outro empreendimento disponível para vínculo adicional.
                               </p>
-                            ) : (
-                              empreendimentosDaEmpresaSelecionada.map((emp) => (
-                                <label
-                                  key={emp.id}
-                                  className="flex items-center gap-2 text-xs text-slate-700 p-1.5 rounded hover:bg-white cursor-pointer"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={userEmpsPermitidos.includes(emp.id)}
-                                    onChange={() => toggleEmpPermitidoNovo(emp.id)}
-                                    className="rounded text-zinc-800"
-                                  />
-                                  <span>{emp.nomeObra}</span>
-                                </label>
-                              ))
                             )}
                           </div>
-                        )}
+                        </div>
                       </div>
 
                       <button
@@ -2648,10 +2750,17 @@ function AdminDashboard({ userProfile, onLogout }) {
                                 </td>
                                 <td className="py-3.5 px-4">
                                   {total ? (
-                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                                      <Unlock className="w-3.5 h-3.5" />
-                                      Todos
-                                    </span>
+                                    <div className="space-y-0.5">
+                                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                                        <Unlock className="w-3.5 h-3.5" />
+                                        Todos da empresa
+                                      </span>
+                                      {nomesPermitidos.length > 0 && (
+                                        <p className="text-[11px] text-amber-700 font-medium">
+                                          + {nomesPermitidos.length} projeto(s) externo(s)
+                                        </p>
+                                      )}
+                                    </div>
                                   ) : (
                                     <span className="text-xs text-slate-700">
                                       <Lock className="w-3 h-3 inline mr-1 text-amber-600" />
@@ -3226,9 +3335,13 @@ function AdminDashboard({ userProfile, onLogout }) {
 
         const usuariosAutorizadosObra = usuarios.filter(
           (u) =>
-            u.empresaId === dossieEmpModal.empresaId &&
-            (u.acessoTotal !== false ||
-              (u.empreendimentosPermitidos || []).includes(dossieEmpModal.id))
+            (u.empresaId === dossieEmpModal.empresaId && u.acessoTotal !== false) ||
+            (u.empreendimentosPermitidos || []).includes(dossieEmpModal.id)
+        );
+
+        const idsJaAutorizados = new Set(usuariosAutorizadosObra.map((u) => u.id));
+        const usuariosDisponiveisParaVincular = usuarios.filter(
+          (u) => !idsJaAutorizados.has(u.id)
         );
 
         return (
@@ -3273,27 +3386,89 @@ function AdminDashboard({ userProfile, onLogout }) {
               </div>
 
               <div className="p-6 space-y-6">
-                {/* Usuários com acesso a este empreendimento */}
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                  <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                    Usuários com Acesso Liberado ({usuariosAutorizadosObra.length})
-                  </h4>
+                {/* Usuários & Colaboradores vinculados a este empreendimento */}
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      Equipe & Colaboradores com Acesso ({usuariosAutorizadosObra.length})
+                    </h4>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={usuarioParaVincularDossie}
+                        onChange={(e) => setUsuarioParaVincularDossie(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white max-w-xs"
+                      >
+                        <option value="">Selecionar usuário ou colaborador...</option>
+                        {usuariosDisponiveisParaVincular.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.nome} — {u.empresa} ({u.role === 'collaborator' ? 'Colaborador' : 'Cliente'})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!usuarioParaVincularDossie || vinculandoUsuarioDossie}
+                        onClick={() => handleVincularUsuarioAoProjeto(dossieEmpModal)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] disabled:bg-zinc-300 text-white transition shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        {vinculandoUsuarioDossie ? 'Vinculando...' : 'Adicionar'}
+                      </button>
+                    </div>
+                  </div>
+
                   {usuariosAutorizadosObra.length === 0 ? (
                     <p className="text-xs text-slate-500">
-                      Nenhum usuário desta empresa está vinculado a este empreendimento ainda.
+                      Nenhum usuário ou colaborador vinculado a este empreendimento ainda. Selecione acima para adicionar.
                     </p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      {usuariosAutorizadosObra.map((u) => (
-                        <span
-                          key={u.id}
-                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700"
-                        >
-                          <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                          <strong>{u.nome}</strong>
-                          <span className="text-slate-400 font-mono">({u.email})</span>
-                        </span>
-                      ))}
+                      {usuariosAutorizadosObra.map((u) => {
+                        const isEmpresaExterna = u.empresaId !== dossieEmpModal.empresaId;
+                        const isColab = u.role === 'collaborator';
+                        const podeDesvincular = !(
+                          u.empresaId === dossieEmpModal.empresaId && u.acessoTotal === true
+                        );
+
+                        return (
+                          <span
+                            key={u.id}
+                            className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border ${
+                              isEmpresaExterna
+                                ? 'bg-amber-50/70 border-amber-200 text-slate-800'
+                                : 'bg-white border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <strong>{u.nome}</strong>
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                isEmpresaExterna
+                                  ? 'bg-amber-100 text-amber-900'
+                                  : 'bg-zinc-100 text-zinc-600'
+                              }`}
+                            >
+                              {isEmpresaExterna ? `Empresa: ${u.empresa}` : u.empresa}
+                            </span>
+                            {isColab && (
+                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#2B547E]/10 text-[#2B547E]">
+                                Colaborador
+                              </span>
+                            )}
+                            {podeDesvincular && (
+                              <button
+                                type="button"
+                                onClick={() => handleDesvincularUsuarioDoProjeto(dossieEmpModal, u)}
+                                title="Remover acesso deste usuário neste projeto"
+                                className="ml-1 text-slate-400 hover:text-red-600 transition"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -3832,26 +4007,43 @@ function AdminDashboard({ userProfile, onLogout }) {
                 </span>
               </label>
 
-              {!editAcessoTotal && (
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 max-h-40 overflow-y-auto">
-                  {empreendimentos
-                    .filter((emp) => emp.empresaId === editUserModal.empresaId)
-                    .map((emp) => (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 max-h-44 overflow-y-auto">
+                <p className="text-[11px] font-semibold text-slate-600">
+                  {editAcessoTotal
+                    ? 'Projetos de outras empresas em que colabora (opcional):'
+                    : 'Empreendimentos autorizados (próprios ou de outras empresas):'}
+                </p>
+                {empreendimentos
+                  .filter((emp) => !editAcessoTotal || emp.empresaId !== editUserModal.empresaId)
+                  .map((emp) => {
+                    const externo = emp.empresaId !== editUserModal.empresaId;
+                    return (
                       <label
                         key={emp.id}
-                        className="flex items-center gap-2.5 text-xs font-medium text-slate-800 p-1.5 rounded hover:bg-white cursor-pointer"
+                        className="flex items-center justify-between gap-2 text-xs font-medium text-slate-800 p-1.5 rounded hover:bg-white cursor-pointer"
                       >
-                        <input
-                          type="checkbox"
-                          checked={editEmpsPermitidos.includes(emp.id)}
-                          onChange={() => toggleEmpPermitidoEdicao(emp.id)}
-                          className="rounded text-zinc-800"
-                        />
-                        <span>{emp.nomeObra}</span>
+                        <span className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={editEmpsPermitidos.includes(emp.id)}
+                            onChange={() => toggleEmpPermitidoEdicao(emp.id)}
+                            className="rounded text-zinc-800 shrink-0"
+                          />
+                          <span className="truncate">{emp.nomeObra}</span>
+                        </span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                            externo
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : 'bg-zinc-100 text-zinc-500'
+                          }`}
+                        >
+                          {emp.empresaNome}
+                        </span>
                       </label>
-                    ))}
-                </div>
-              )}
+                    );
+                  })}
+              </div>
 
               <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
                 <button
@@ -3915,23 +4107,39 @@ function ClientDashboard({ userProfile, onLogout }) {
   const carregarPortalCliente = useCallback(async () => {
     setLoading(true);
     try {
-      if (!userProfile.empresaId) {
-        setLoading(false);
-        return;
+      const mapaEmps = new Map();
+
+      if (userProfile.empresaId && userProfile.acessoTotal === true) {
+        const qEmpsProprios = query(
+          collection(db, 'empreendimentos'),
+          where('empresaId', '==', userProfile.empresaId)
+        );
+        const snapEmpsProprios = await getDocs(qEmpsProprios);
+        snapEmpsProprios.docs.forEach((d) => {
+          mapaEmps.set(d.id, { id: d.id, ...d.data() });
+        });
       }
 
-      const qEmps = query(
-        collection(db, 'empreendimentos'),
-        where('empresaId', '==', userProfile.empresaId)
+      const permitidos = Array.isArray(userProfile.empreendimentosPermitidos)
+        ? userProfile.empreendimentosPermitidos
+        : [];
+
+      for (const empId of permitidos) {
+        if (!mapaEmps.has(empId)) {
+          try {
+            const empSnap = await getDoc(doc(db, 'empreendimentos', empId));
+            if (empSnap.exists()) {
+              mapaEmps.set(empSnap.id, { id: empSnap.id, ...empSnap.data() });
+            }
+          } catch (e) {
+            console.warn('Sem permissão ou projeto não encontrado:', empId, e);
+          }
+        }
+      }
+
+      const listaEmps = Array.from(mapaEmps.values()).sort((a, b) =>
+        (a.nomeObra || '').localeCompare(b.nomeObra || '', 'pt-BR')
       );
-      const snapEmps = await getDocs(qEmps);
-      let listaEmps = snapEmps.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-      if (userProfile.acessoTotal !== true) {
-        const permitidos = userProfile.empreendimentosPermitidos || [];
-        listaEmps = listaEmps.filter((emp) => permitidos.includes(emp.id));
-      }
-      listaEmps.sort((a, b) => a.nomeObra.localeCompare(b.nomeObra, 'pt-BR'));
       setEmpreendimentos(listaEmps);
 
       if (listaEmps.length > 0) {
@@ -3943,13 +4151,18 @@ function ClientDashboard({ userProfile, onLogout }) {
       const idsPermitidos = listaEmps.map((e) => e.id);
 
       if (idsPermitidos.length > 0) {
-        const qArqs = query(
-          collection(db, 'arquivos'),
-          where('empresaId', '==', userProfile.empresaId)
-        );
-        const snapArqs = await getDocs(qArqs);
-        let listaArqs = snapArqs.docs.map((d) => ({ id: d.id, ...d.data() }));
-        listaArqs = listaArqs.filter((arq) => idsPermitidos.includes(arq.empreendimentoId));
+        const listaArqs = [];
+        for (let i = 0; i < idsPermitidos.length; i += 10) {
+          const lote = idsPermitidos.slice(i, i + 10);
+          const qArqs = query(
+            collection(db, 'arquivos'),
+            where('empreendimentoId', 'in', lote)
+          );
+          const snapArqs = await getDocs(qArqs);
+          snapArqs.docs.forEach((d) => {
+            listaArqs.push({ id: d.id, ...d.data() });
+          });
+        }
         listaArqs.sort((a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0));
         setArquivos(listaArqs);
       } else {
@@ -4547,6 +4760,9 @@ function ClientDashboard({ userProfile, onLogout }) {
                   {empreendimentos.map((emp) => (
                     <option key={emp.id} value={emp.id}>
                       {emp.nomeObra}
+                      {emp.empresaId !== userProfile.empresaId && emp.empresaNome
+                        ? ` — Cliente: ${emp.empresaNome}`
+                        : ''}
                     </option>
                   ))}
                 </select>
