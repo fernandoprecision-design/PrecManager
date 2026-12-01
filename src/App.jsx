@@ -794,6 +794,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [dossieEmpModal, setDossieEmpModal] = useState(null);
   const [filtroDiscDossie, setFiltroDiscDossie] = useState('TODAS');
   const [usuarioParaVincularDossie, setUsuarioParaVincularDossie] = useState('');
+  const [buscaUsuarioDossie, setBuscaUsuarioDossie] = useState('');
   const [vinculandoUsuarioDossie, setVinculandoUsuarioDossie] = useState(false);
 
   // Upload Arquivo
@@ -2625,57 +2626,32 @@ function AdminDashboard({ userProfile, onLogout }) {
                           </label>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-200 space-y-2">
-                          <p className="text-[11px] font-semibold text-slate-600">
-                            {userAcessoTotal
-                              ? 'Projetos de outras empresas em que colabora (opcional):'
-                              : 'Selecione os empreendimentos liberados (próprios ou de outras empresas):'}
-                          </p>
-                          <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
-                            {empreendimentos
-                              .filter((emp) => !userAcessoTotal || emp.empresaId !== userEmpresaId)
-                              .map((emp) => {
-                                const deOutraEmpresa = userEmpresaId && emp.empresaId !== userEmpresaId;
-                                return (
-                                  <label
-                                    key={emp.id}
-                                    className="flex items-center justify-between gap-2 text-xs text-slate-700 p-1.5 rounded hover:bg-white cursor-pointer"
-                                  >
-                                    <span className="flex items-center gap-2 min-w-0">
-                                      <input
-                                        type="checkbox"
-                                        checked={userEmpsPermitidos.includes(emp.id)}
-                                        onChange={() => toggleEmpPermitidoNovo(emp.id)}
-                                        className="rounded text-zinc-800 shrink-0"
-                                      />
-                                      <span className="truncate">
-                            {emp.nomeObra}
-                            {emp.empresaId !== userProfile.empresaId && emp.empresaNome && (
-                              <span className="block text-[10px] font-normal text-zinc-400 truncate">
-                                {emp.empresaNome}
-                              </span>
-                            )}
-                          </span>
-                                    </span>
-                                    <span
-                                      className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
-                                        deOutraEmpresa
-                                          ? 'bg-amber-50 text-amber-800 border border-amber-200 font-medium'
-                                          : 'bg-zinc-100 text-zinc-500'
-                                      }`}
-                                    >
-                                      {emp.empresaNome}
-                                    </span>
-                                  </label>
-                                );
-                              })}
-                            {empreendimentos.filter((emp) => !userAcessoTotal || emp.empresaId !== userEmpresaId).length === 0 && (
-                              <p className="text-xs text-slate-400 italic">
-                                Nenhum outro empreendimento disponível para vínculo adicional.
+                        {!userAcessoTotal && (
+                          <div className="pt-2 border-t border-slate-200 space-y-1.5 max-h-36 overflow-y-auto">
+                            {!userEmpresaId ? (
+                              <p className="text-xs text-amber-600">Selecione uma empresa acima.</p>
+                            ) : empreendimentosDaEmpresaSelecionada.length === 0 ? (
+                              <p className="text-xs text-slate-500">
+                                Nenhum empreendimento nesta empresa.
                               </p>
+                            ) : (
+                              empreendimentosDaEmpresaSelecionada.map((emp) => (
+                                <label
+                                  key={emp.id}
+                                  className="flex items-center gap-2 text-xs text-slate-700 p-1.5 rounded hover:bg-white cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={userEmpsPermitidos.includes(emp.id)}
+                                    onChange={() => toggleEmpPermitidoNovo(emp.id)}
+                                    className="rounded text-zinc-800"
+                                  />
+                                  <span>{emp.nomeObra}</span>
+                                </label>
+                              ))
                             )}
                           </div>
-                        </div>
+                        )}
                       </div>
 
                       <button
@@ -3340,9 +3316,17 @@ function AdminDashboard({ userProfile, onLogout }) {
         );
 
         const idsJaAutorizados = new Set(usuariosAutorizadosObra.map((u) => u.id));
-        const usuariosDisponiveisParaVincular = usuarios.filter(
-          (u) => !idsJaAutorizados.has(u.id)
-        );
+        const termoUserDossie = buscaUsuarioDossie.toLowerCase();
+        const usuariosDisponiveisParaVincular = usuarios.filter((u) => {
+          if (idsJaAutorizados.has(u.id)) return false;
+          if (!termoUserDossie) return true;
+          return (
+            (u.nome || '').toLowerCase().includes(termoUserDossie) ||
+            (u.empresa || '').toLowerCase().includes(termoUserDossie) ||
+            (u.email || '').toLowerCase().includes(termoUserDossie) ||
+            (u.role === 'collaborator' ? 'colaborador' : 'cliente').includes(termoUserDossie)
+          );
+        });
 
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -3393,7 +3377,17 @@ function AdminDashboard({ userProfile, onLogout }) {
                       Equipe & Colaboradores com Acesso ({usuariosAutorizadosObra.length})
                     </h4>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                        <input
+                          type="text"
+                          value={buscaUsuarioDossie}
+                          onChange={(e) => setBuscaUsuarioDossie(e.target.value)}
+                          placeholder="Filtrar pessoa ou empresa..."
+                          className="pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white w-44"
+                        />
+                      </div>
                       <select
                         value={usuarioParaVincularDossie}
                         onChange={(e) => setUsuarioParaVincularDossie(e.target.value)}
@@ -4007,43 +4001,26 @@ function AdminDashboard({ userProfile, onLogout }) {
                 </span>
               </label>
 
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 max-h-44 overflow-y-auto">
-                <p className="text-[11px] font-semibold text-slate-600">
-                  {editAcessoTotal
-                    ? 'Projetos de outras empresas em que colabora (opcional):'
-                    : 'Empreendimentos autorizados (próprios ou de outras empresas):'}
-                </p>
-                {empreendimentos
-                  .filter((emp) => !editAcessoTotal || emp.empresaId !== editUserModal.empresaId)
-                  .map((emp) => {
-                    const externo = emp.empresaId !== editUserModal.empresaId;
-                    return (
+              {!editAcessoTotal && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 max-h-40 overflow-y-auto">
+                  {empreendimentos
+                    .filter((emp) => emp.empresaId === editUserModal.empresaId)
+                    .map((emp) => (
                       <label
                         key={emp.id}
-                        className="flex items-center justify-between gap-2 text-xs font-medium text-slate-800 p-1.5 rounded hover:bg-white cursor-pointer"
+                        className="flex items-center gap-2.5 text-xs font-medium text-slate-800 p-1.5 rounded hover:bg-white cursor-pointer"
                       >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={editEmpsPermitidos.includes(emp.id)}
-                            onChange={() => toggleEmpPermitidoEdicao(emp.id)}
-                            className="rounded text-zinc-800 shrink-0"
-                          />
-                          <span className="truncate">{emp.nomeObra}</span>
-                        </span>
-                        <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
-                            externo
-                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                              : 'bg-zinc-100 text-zinc-500'
-                          }`}
-                        >
-                          {emp.empresaNome}
-                        </span>
+                        <input
+                          type="checkbox"
+                          checked={editEmpsPermitidos.includes(emp.id)}
+                          onChange={() => toggleEmpPermitidoEdicao(emp.id)}
+                          className="rounded text-zinc-800"
+                        />
+                        <span>{emp.nomeObra}</span>
                       </label>
-                    );
-                  })}
-              </div>
+                    ))}
+                </div>
+              )}
 
               <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
                 <button
