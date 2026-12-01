@@ -1382,13 +1382,17 @@ function AdminDashboard({ userProfile, onLogout }) {
     }
   };
 
-  const handleVincularUsuarioAoProjeto = async (emp) => {
-    if (!emp || !usuarioParaVincularDossie) {
-      notify('Selecione um usuário para vincular a este empreendimento.');
+  const handleVincularUsuarioAoProjeto = async (emp, userIdOverride) => {
+    const targetUserId = userIdOverride || usuarioParaVincularDossie;
+    if (!emp || !targetUserId) {
+      notify('Selecione um usuário ou colaborador na lista para vincular.');
       return;
     }
-    const userObj = usuarios.find((u) => u.id === usuarioParaVincularDossie);
-    if (!userObj) return;
+    const userObj = usuarios.find((u) => u.id === targetUserId);
+    if (!userObj) {
+      notify('Usuário não encontrado.');
+      return;
+    }
 
     setVinculandoUsuarioDossie(true);
     try {
@@ -1401,9 +1405,14 @@ function AdminDashboard({ userProfile, onLogout }) {
         empreendimentosPermitidos: novaLista,
       });
 
+      setUsuarios((prev) =>
+        prev.map((u) =>
+          u.id === userObj.id ? { ...u, empreendimentosPermitidos: novaLista } : u
+        )
+      );
       setUsuarioParaVincularDossie('');
-      await carregarDados();
-      notify(`Usuário "${userObj.nome}" (${userObj.empresa}) vinculado ao projeto "${emp.nomeObra}"!`);
+      setBuscaUsuarioDossie('');
+      notify(`"${userObj.nome}" (${userObj.empresa}) vinculado ao projeto "${emp.nomeObra}"!`);
     } catch (err) {
       console.error('Erro ao vincular usuário ao projeto:', err);
       notify('Erro ao vincular usuário: ' + (err.message || err.code));
@@ -1416,19 +1425,11 @@ function AdminDashboard({ userProfile, onLogout }) {
     if (!emp || !userObj) return;
     if (
       userObj.empresaId === emp.empresaId &&
-      userObj.acessoTotal === true
+      userObj.acessoTotal !== false
     ) {
       notify(
         `Este usuário possui "Acesso Total" a todos os projetos da empresa proprietária (${emp.empresaNome}). Altere o escopo dele na aba Usuários se desejar restringi-lo.`
       );
-      return;
-    }
-
-    if (
-      !window.confirm(
-        `Remover o acesso de "${userObj.nome}" (${userObj.empresa}) ao empreendimento "${emp.nomeObra}"?`
-      )
-    ) {
       return;
     }
 
@@ -1442,7 +1443,11 @@ function AdminDashboard({ userProfile, onLogout }) {
         empreendimentosPermitidos: novaLista,
       });
 
-      await carregarDados();
+      setUsuarios((prev) =>
+        prev.map((u) =>
+          u.id === userObj.id ? { ...u, empreendimentosPermitidos: novaLista } : u
+        )
+      );
       notify(`Acesso de "${userObj.nome}" removido deste empreendimento.`);
     } catch (err) {
       console.error('Erro ao desvincular usuário:', err);
@@ -2394,6 +2399,8 @@ function AdminDashboard({ userProfile, onLogout }) {
                                     <button
                                       onClick={() => {
                                         setFiltroDiscDossie('TODAS');
+                                        setBuscaUsuarioDossie('');
+                                        setUsuarioParaVincularDossie('');
                                         setDossieEmpModal(emp);
                                       }}
                                       className="font-bold text-slate-900 hover:text-zinc-950 text-left transition"
@@ -2428,6 +2435,8 @@ function AdminDashboard({ userProfile, onLogout }) {
                                       <button
                                         onClick={() => {
                                           setFiltroDiscDossie('TODAS');
+                                          setBuscaUsuarioDossie('');
+                                          setUsuarioParaVincularDossie('');
                                           setDossieEmpModal(emp);
                                         }}
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] text-white transition shadow-xs"
@@ -3383,28 +3392,70 @@ function AdminDashboard({ userProfile, onLogout }) {
                         <input
                           type="text"
                           value={buscaUsuarioDossie}
-                          onChange={(e) => setBuscaUsuarioDossie(e.target.value)}
-                          placeholder="Filtrar pessoa ou empresa..."
-                          className="pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white w-44"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBuscaUsuarioDossie(val);
+                            const termo = val.trim().toLowerCase();
+                            if (!termo) {
+                              setUsuarioParaVincularDossie('');
+                              return;
+                            }
+                            const matches = usuarios.filter(
+                              (u) =>
+                                !idsJaAutorizados.has(u.id) &&
+                                ((u.nome || '').toLowerCase().includes(termo) ||
+                                  (u.empresa || '').toLowerCase().includes(termo) ||
+                                  (u.email || '').toLowerCase().includes(termo))
+                            );
+                            if (matches.length === 1) {
+                              setUsuarioParaVincularDossie(matches[0].id);
+                            } else if (
+                              usuarioParaVincularDossie &&
+                              !matches.some((m) => m.id === usuarioParaVincularDossie)
+                            ) {
+                              setUsuarioParaVincularDossie('');
+                            }
+                          }}
+                          placeholder="Pesquisar pessoa ou empresa..."
+                          className="pl-8 pr-7 py-1.5 rounded-lg border border-slate-300 text-xs bg-white w-52 focus:outline-none focus:ring-2 focus:ring-[#2B547E]/30 focus:border-[#2B547E]"
                         />
+                        {buscaUsuarioDossie && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBuscaUsuarioDossie('');
+                              setUsuarioParaVincularDossie('');
+                            }}
+                            className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
+                            title="Limpar pesquisa"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
+
                       <select
                         value={usuarioParaVincularDossie}
                         onChange={(e) => setUsuarioParaVincularDossie(e.target.value)}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white max-w-xs"
                       >
-                        <option value="">Selecionar usuário ou colaborador...</option>
+                        <option value="">
+                          {buscaUsuarioDossie
+                            ? `${usuariosDisponiveisParaVincular.length} encontrado(s) — selecione...`
+                            : 'Selecionar usuário ou colaborador...'}
+                        </option>
                         {usuariosDisponiveisParaVincular.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.nome} — {u.empresa} ({u.role === 'collaborator' ? 'Colaborador' : 'Cliente'})
                           </option>
                         ))}
                       </select>
+
                       <button
                         type="button"
                         disabled={!usuarioParaVincularDossie || vinculandoUsuarioDossie}
                         onClick={() => handleVincularUsuarioAoProjeto(dossieEmpModal)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] disabled:bg-zinc-300 text-white transition shrink-0"
+                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] disabled:bg-zinc-300 disabled:cursor-not-allowed text-white transition shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         {vinculandoUsuarioDossie ? 'Vinculando...' : 'Adicionar'}
@@ -3412,18 +3463,47 @@ function AdminDashboard({ userProfile, onLogout }) {
                     </div>
                   </div>
 
+                  {/* Resultados imediatos da pesquisa para adição em 1 clique */}
+                  {buscaUsuarioDossie.trim() !== '' && (
+                    <div className="bg-white rounded-lg border border-slate-200 p-2.5 space-y-1.5">
+                      <p className="text-[11px] font-semibold text-slate-500">
+                        Resultados da busca ({usuariosDisponiveisParaVincular.length}):
+                      </p>
+                      {usuariosDisponiveisParaVincular.length === 0 ? (
+                        <p className="text-xs text-slate-400">
+                          Nenhum usuário ou colaborador disponível corresponde a "{buscaUsuarioDossie}".
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {usuariosDisponiveisParaVincular.map((u) => (
+                            <button
+                              key={u.id}
+                              type="button"
+                              disabled={vinculandoUsuarioDossie}
+                              onClick={() => handleVincularUsuarioAoProjeto(dossieEmpModal, u.id)}
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-slate-50 hover:bg-[#2B547E] hover:text-white border border-slate-200 text-slate-700 transition"
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span>{u.nome}</span>
+                              <span className="opacity-75">({u.empresa})</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {usuariosAutorizadosObra.length === 0 ? (
                     <p className="text-xs text-slate-500">
-                      Nenhum usuário ou colaborador vinculado a este empreendimento ainda. Selecione acima para adicionar.
+                      Nenhum usuário ou colaborador vinculado a este empreendimento ainda. Pesquise ou selecione acima para adicionar.
                     </p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {usuariosAutorizadosObra.map((u) => {
                         const isEmpresaExterna = u.empresaId !== dossieEmpModal.empresaId;
                         const isColab = u.role === 'collaborator';
-                        const podeDesvincular = !(
-                          u.empresaId === dossieEmpModal.empresaId && u.acessoTotal === true
-                        );
+                        const isAcessoTotalProprietario =
+                          u.empresaId === dossieEmpModal.empresaId && u.acessoTotal !== false;
 
                         return (
                           <span
@@ -3450,12 +3530,19 @@ function AdminDashboard({ userProfile, onLogout }) {
                                 Colaborador
                               </span>
                             )}
-                            {podeDesvincular && (
+                            {isAcessoTotalProprietario ? (
+                              <span
+                                title="Usuário da empresa dona com Acesso Total a todos os projetos"
+                                className="text-[10px] text-slate-400 ml-0.5"
+                              >
+                                (Acesso Total)
+                              </span>
+                            ) : (
                               <button
                                 type="button"
                                 onClick={() => handleDesvincularUsuarioDoProjeto(dossieEmpModal, u)}
                                 title="Remover acesso deste usuário neste projeto"
-                                className="ml-1 text-slate-400 hover:text-red-600 transition"
+                                className="ml-1 p-0.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
