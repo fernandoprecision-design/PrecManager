@@ -2165,42 +2165,6 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <span className="text-zinc-600">{currentTabInfo.label}</span>
               </div>
             </div>
-          {!loading && extensoesDisponiveisEscopo.length > 0 && (
-            <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-semibold text-slate-600 mr-1">
-                  Subpastas por tipo:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedExt('TODAS')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
-                    selectedExt === 'TODAS'
-                      ? 'bg-[#2B547E] text-white border-[#2B547E]'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  Todos ({arquivosBaseEscopo.length})
-                </button>
-                {extensoesDisponiveisEscopo.map(({ ext, qtd }) => (
-                  <button
-                    key={ext}
-                    type="button"
-                    onClick={() => setSelectedExt(selectedExt === ext ? 'TODAS' : ext)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition ${
-                      selectedExt === ext
-                        ? 'bg-[#2B547E] text-white border-[#2B547E]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Folder className="w-3.5 h-3.5" />
-                    <span>{ext}</span>
-                    <span className="opacity-75 font-sans">({qtd})</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           {loading ? (
             <div className="text-center py-12 text-slate-500">Carregando dados da plataforma...</div>
