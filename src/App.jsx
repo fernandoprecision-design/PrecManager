@@ -2258,7 +2258,6 @@ function AdminDashboard({ userProfile, onLogout }) {
                           <input
                             type="text"
                             inputMode="numeric"
-                            pattern="[0-9]*"
                             required
                             value={upRevisao}
                             onKeyDown={(e) => {
@@ -4787,16 +4786,19 @@ function ClientDashboard({ userProfile, onLogout }) {
       }
       await deleteDoc(doc(db, 'arquivos', arq.id));
 
-      const qHist = query(
-        collection(db, 'historico_entregas'),
-        where('arquivoIdOriginal', '==', arq.id)
-      );
-      const snapHist = await getDocs(qHist);
-      for (const hDoc of snapHist.docs) {
-        await updateDoc(doc(db, 'historico_entregas', hDoc.id), {
-          statusArquivo: 'Removido pelo Colaborador',
-          expurgadoEm: serverTimestamp(),
-        });
+      // Apenas o Admin lê/atualiza historico_entregas; para colaborador, não executa leitura bloqueada pelas rules
+      if (userProfile.role === 'admin') {
+        const qHist = query(
+          collection(db, 'historico_entregas'),
+          where('arquivoIdOriginal', '==', arq.id)
+        );
+        const snapHist = await getDocs(qHist);
+        for (const hDoc of snapHist.docs) {
+          await updateDoc(doc(db, 'historico_entregas', hDoc.id), {
+            statusArquivo: 'Removido pelo Colaborador',
+            expurgadoEm: serverTimestamp(),
+          });
+        }
       }
 
       setArquivos((prev) => prev.filter((item) => item.id !== arq.id));
@@ -5465,7 +5467,6 @@ function ClientDashboard({ userProfile, onLogout }) {
                   <input
                     type="text"
                     inputMode="numeric"
-                    pattern="[0-9]*"
                     required
                     value={colabRevisao}
                     onKeyDown={(e) => {
