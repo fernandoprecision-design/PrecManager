@@ -773,7 +773,7 @@ function AdminDashboard({ userProfile, onLogout }) {
 
   // Modal Edição de Permissões, Empresa, Perfil & Prazo
   const [editUserModal, setEditUserModal] = useState(null);
-  const [editEmpresaId, setEditEmpresaId] = useState('');
+  const [editUserEmpresaId, setEditUserEmpresaId] = useState('');
   const [editManterProjetosVigentes, setEditManterProjetosVigentes] = useState('MANTER');
   const [editUserRole, setEditUserRole] = useState('client');
   const [editAcessoTotal, setEditAcessoTotal] = useState(true);
@@ -1295,7 +1295,7 @@ function AdminDashboard({ userProfile, onLogout }) {
 
   const abrirEditorPermissoes = (u) => {
     setEditUserModal(u);
-    setEditEmpresaId(u.empresaId || '');
+    setEditUserEmpresaId(u.empresaId || '');
     setEditManterProjetosVigentes('MANTER');
     setEditUserRole(u.role === 'collaborator' ? 'collaborator' : 'client');
     setEditAcessoTotal(u.acessoTotal !== false);
@@ -1312,13 +1312,13 @@ function AdminDashboard({ userProfile, onLogout }) {
 
   const handleSalvarPermissoes = async () => {
     if (!editUserModal) return;
-    if (!editEmpresaId) {
+    if (!editUserEmpresaId) {
       notify('Selecione a empresa vinculada ao usuário.');
       return;
     }
 
-    const empresaMudou = editEmpresaId !== editUserModal.empresaId;
-    const novaEmpresaObj = empresas.find((e) => e.id === editEmpresaId);
+    const empresaMudou = editUserEmpresaId !== editUserModal.empresaId;
+    const novaEmpresaObj = empresas.find((e) => e.id === editUserEmpresaId);
 
     // Calcula a lista final de empreendimentos permitidos considerando o remanejamento de empresa
     let listaFinalEmps = Array.isArray(editEmpsPermitidos) ? [...editEmpsPermitidos] : [];
@@ -1328,7 +1328,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         // Expira todos os projetos da empresa anterior, mantendo apenas eventuais projetos marcados da nova empresa
         listaFinalEmps = listaFinalEmps.filter((empId) => {
           const obra = empreendimentos.find((o) => o.id === empId);
-          return obra && obra.empresaId === editEmpresaId;
+          return obra && obra.empresaId === editUserEmpresaId;
         });
       } else {
         // Manter acessos vigentes: se antes tinha acessoTotal na empresa antiga, preserva explicitamente os projetos vigentes dela
@@ -1349,7 +1349,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     setSalvandoPermissoes(true);
     try {
       const payload = {
-        empresaId: editEmpresaId,
+        empresaId: editUserEmpresaId,
         empresa: novaEmpresaObj ? novaEmpresaObj.nome : editUserModal.empresa || '',
         role: editUserRole,
         acessoTotal: editAcessoTotal,
@@ -4298,10 +4298,10 @@ function AdminDashboard({ userProfile, onLogout }) {
                   Empresa Vinculada
                 </label>
                 <select
-                  value={editEmpresaId}
+                  value={editUserEmpresaId}
                   onChange={(e) => {
                     const novaEmp = e.target.value;
-                    setEditEmpresaId(novaEmp);
+                    setEditUserEmpresaId(novaEmp);
                     if (novaEmp !== editUserModal.empresaId) {
                       setEditManterProjetosVigentes('MANTER');
                     }
@@ -4315,11 +4315,11 @@ function AdminDashboard({ userProfile, onLogout }) {
                   ))}
                 </select>
 
-                {editEmpresaId && editEmpresaId !== editUserModal.empresaId && (
+                {editUserEmpresaId && editUserEmpresaId !== editUserModal.empresaId && (
                   <div className="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
                     <p className="text-[11px] font-semibold text-amber-900 leading-snug">
                       Você está remanejando este usuário de <strong>{editUserModal.empresa}</strong> para{' '}
-                      <strong>{empresas.find((e) => e.id === editEmpresaId)?.nome}</strong>. O que fazer com os acessos nos projetos vigentes?
+                      <strong>{empresas.find((e) => e.id === editUserEmpresaId)?.nome}</strong>. O que fazer com os acessos nos projetos vigentes?
                     </p>
                     <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
                       <input
@@ -4418,7 +4418,7 @@ function AdminDashboard({ userProfile, onLogout }) {
               {!editAcessoTotal && (
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 max-h-40 overflow-y-auto">
                   {empreendimentos
-                    .filter((emp) => emp.empresaId === editEmpresaId)
+                    .filter((emp) => emp.empresaId === editUserEmpresaId)
                     .map((emp) => (
                       <label
                         key={emp.id}
