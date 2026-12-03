@@ -771,8 +771,10 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [userDataCustom, setUserDataCustom] = useState('');
   const [salvandoUser, setSalvandoUser] = useState(false);
 
-  // Modal Edição de Permissões, Perfil & Prazo
+  // Modal Edição de Permissões, Empresa, Perfil & Prazo
   const [editUserModal, setEditUserModal] = useState(null);
+  const [editEmpresaId, setEditEmpresaId] = useState('');
+  const [editManterProjetosVigentes, setEditManterProjetosVigentes] = useState('MANTER');
   const [editUserRole, setEditUserRole] = useState('client');
   const [editAcessoTotal, setEditAcessoTotal] = useState(true);
   const [editEmpsPermitidos, setEditEmpsPermitidos] = useState([]);
@@ -1139,25 +1141,77 @@ function AdminDashboard({ userProfile, onLogout }) {
       const empresaObj = empresas.find((emp) => emp.id === userEmpresaId);
       const expiraEmTimestamp = calcularTimestampExpiracao(userPrazoDias, userDataCustom);
 
-      const cred = await createUserWithEmailAndPassword(
-        secondaryAuth,
-        userEmail.trim(),
-        userSenha
-      );
+      let targetUid = null;
+      const emailLimpo = userEmail.trim();
 
-      await setDoc(doc(db, 'users', cred.user.uid), {
+      try {
+        const cred = await createUserWithEmailAndPassword(
+          secondaryAuth,
+          emailLimpo,
+          userSenha
+        );
+        targetUid = cred.user.uid;
+        await signOut(secondaryAuth);
+      } catch (authErr) {
+        if (authErr.code === 'auth/email-already-in-use') {
+          // 1. Tenta via API do servidor (se configurada) recriar/atualizar o usuário no Firebase Auth
+          try {
+            const adminToken = await auth.currentUser.getIdToken();
+            const apiRes = await fetch('/api/manage-user', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${adminToken}`,
+              },
+              body: JSON.stringify({
+                action: 'ensure-auth-user',
+                email: emailLimpo,
+                password: userSenha,
+                displayName: userNome.trim(),
+              }),
+            });
+            if (apiRes.ok) {
+              const apiData = await apiRes.json();
+              targetUid = apiData.uid;
+            }
+          } catch (apiErr) {
+            console.warn('API manage-user indisponível, tentando reativação direta:', apiErr);
+          }
+
+          // 2. Fallback client-side: tenta autenticar no secondaryAuth caso a senha informada seja a mesma do cadastro anterior
+          if (!targetUid) {
+            try {
+              const existingCred = await signInWithEmailAndPassword(
+                secondaryAuth,
+                emailLimpo,
+                userSenha
+              );
+              targetUid = existingCred.user.uid;
+              await signOut(secondaryAuth);
+            } catch (signInErr) {
+              throw new Error(
+                'Este e-mail já possui um login ativo no Firebase Authentication de um cadastro anterior com outra senha. ' +
+                  'Para recriá-lo sem configurar o Firebase Admin na Vercel, digite a mesma senha usada anteriormente (e depois envie o link de redefinição) ou exclua o e-mail na aba Authentication do Console do Firebase.'
+              );
+            }
+          }
+        } else {
+          throw authErr;
+        }
+      }
+
+      await setDoc(doc(db, 'users', targetUid), {
         nome: userNome.trim(),
         cargo: userCargo.trim(),
         empresaId: userEmpresaId,
         empresa: empresaObj ? empresaObj.nome : '',
-        email: userEmail.trim(),
+        email: emailLimpo,
         role: userRole,
         acessoTotal: userAcessoTotal,
         empreendimentosPermitidos: userEmpsPermitidos,
         expiraEm: expiraEmTimestamp,
         criadoEm: serverTimestamp(),
       });
-      await signOut(secondaryAuth);
 
       const textoValidade = expiraEmTimestamp
         ? `Válido até ${formatarDataExpiracao(expiraEmTimestamp)}`
@@ -1241,6 +1295,8 @@ function AdminDashboard({ userProfile, onLogout }) {
 
   const abrirEditorPermissoes = (u) => {
     setEditUserModal(u);
+    setEditEmpresaId(u.empresaId || '');
+    setEditManterProjetosVigentes('MANTER');
     setEditUserRole(u.role === 'collaborator' ? 'collaborator' : 'client');
     setEditAcessoTotal(u.acessoTotal !== false);
     setEditEmpsPermitidos(u.empreendimentosPermitidos || []);
@@ -1256,26 +1312,67 @@ function AdminDashboard({ userProfile, onLogout }) {
 
   const handleSalvarPermissoes = async () => {
     if (!editUserModal) return;
-    if (!editAcessoTotal && editEmpsPermitidos.length === 0) {
+    if (!editEmpresaId) {
+      notify('Selecione a empresa vinculada ao usuário.');
+      return;
+    }
+
+    const empresaMudou = editEmpresaId !== editUserModal.empresaId;
+    const novaEmpresaObj = empresas.find((e) => e.id === editEmpresaId);
+
+    // Calcula a lista final de empreendimentos permitidos considerando o remanejamento de empresa
+    let listaFinalEmps = Array.isArray(editEmpsPermitidos) ? [...editEmpsPermitidos] : [];
+
+    if (empresaMudou) {
+      if (editManterProjetosVigentes === 'EXPIRAR') {
+        // Expira todos os projetos da empresa anterior, mantendo apenas eventuais projetos marcados da nova empresa
+        listaFinalEmps = listaFinalEmps.filter((empId) => {
+          const obra = empreendimentos.find((o) => o.id === empId);
+          return obra && obra.empresaId === editEmpresaId;
+        });
+      } else {
+        // Manter acessos vigentes: se antes tinha acessoTotal na empresa antiga, preserva explicitamente os projetos vigentes dela
+        if (editUserModal.acessoTotal !== false && editUserModal.empresaId) {
+          const obrasAntigas = empreendimentos
+            .filter((o) => o.empresaId === editUserModal.empresaId)
+            .map((o) => o.id);
+          listaFinalEmps = [...new Set([...listaFinalEmps, ...obrasAntigas])];
+        }
+      }
+    }
+
+    if (!editAcessoTotal && listaFinalEmps.length === 0) {
       notify('Selecione ao menos um empreendimento ou ative o Acesso Total.');
       return;
     }
+
     setSalvandoPermissoes(true);
     try {
       const payload = {
+        empresaId: editEmpresaId,
+        empresa: novaEmpresaObj ? novaEmpresaObj.nome : editUserModal.empresa || '',
         role: editUserRole,
         acessoTotal: editAcessoTotal,
-        empreendimentosPermitidos: editEmpsPermitidos,
+        empreendimentosPermitidos: listaFinalEmps,
       };
       if (editPrazoModo !== 'MANTER') {
         payload.expiraEm = calcularTimestampExpiracao(editPrazoModo, editDataCustom);
       }
       await updateDoc(doc(db, 'users', editUserModal.id), payload);
       setEditUserModal(null);
-      carregarDados();
+      await carregarDados();
+      notify(
+        empresaMudou
+          ? `Usuário remanejado para "${novaEmpresaObj?.nome}" (${
+              editManterProjetosVigentes === 'EXPIRAR'
+                ? 'acessos anteriores expirados'
+                : 'projetos vigentes mantidos'
+            }).`
+          : 'Permissões do usuário atualizadas com sucesso!'
+      );
     } catch (err) {
       console.error(err);
-      notify('Erro ao atualizar permissões.');
+      notify('Erro ao atualizar permissões: ' + (err.message || err.code));
     } finally {
       setSalvandoPermissoes(false);
     }
@@ -1293,6 +1390,26 @@ function AdminDashboard({ userProfile, onLogout }) {
 
     try {
       await deleteDoc(doc(db, 'users', u.id));
+
+      // Tenta remover também do Firebase Authentication via servidor (se configurado) para liberar o e-mail imediatamente
+      try {
+        const adminToken = await auth.currentUser.getIdToken();
+        await fetch('/api/manage-user', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            action: 'delete-auth-user',
+            uid: u.id,
+            email: u.email,
+          }),
+        });
+      } catch (e) {
+        console.warn('Exclusão no Auth via servidor não configurada:', e);
+      }
+
       if (editUserModal?.id === u.id) {
         setEditUserModal(null);
       }
@@ -4175,6 +4292,63 @@ function AdminDashboard({ userProfile, onLogout }) {
                 </button>
               </div>
 
+              {/* Remanejamento de Empresa Vinculada */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <label className="block text-xs font-bold text-slate-800">
+                  Empresa Vinculada
+                </label>
+                <select
+                  value={editEmpresaId}
+                  onChange={(e) => {
+                    const novaEmp = e.target.value;
+                    setEditEmpresaId(novaEmp);
+                    if (novaEmp !== editUserModal.empresaId) {
+                      setEditManterProjetosVigentes('MANTER');
+                    }
+                  }}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  {empresas.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.nome}
+                    </option>
+                  ))}
+                </select>
+
+                {editEmpresaId && editEmpresaId !== editUserModal.empresaId && (
+                  <div className="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
+                    <p className="text-[11px] font-semibold text-amber-900 leading-snug">
+                      Você está remanejando este usuário de <strong>{editUserModal.empresa}</strong> para{' '}
+                      <strong>{empresas.find((e) => e.id === editEmpresaId)?.nome}</strong>. O que fazer com os acessos nos projetos vigentes?
+                    </p>
+                    <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="remanejarProjetos"
+                        checked={editManterProjetosVigentes === 'MANTER'}
+                        onChange={() => setEditManterProjetosVigentes('MANTER')}
+                        className="mt-0.5 text-[#2B547E]"
+                      />
+                      <span>
+                        <strong>Permanecem:</strong> manter acesso aos projetos em que já atua
+                      </span>
+                    </label>
+                    <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="remanejarProjetos"
+                        checked={editManterProjetosVigentes === 'EXPIRAR'}
+                        onChange={() => setEditManterProjetosVigentes('EXPIRAR')}
+                        className="mt-0.5 text-[#2B547E]"
+                      />
+                      <span>
+                        <strong>Expiram:</strong> revogar acessos aos projetos anteriores
+                      </span>
+                    </label>
+                  </div>
+                )}
+              </div>
+
               {/* Perfil de Permissão */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
                 <label className="block text-xs font-bold text-slate-800">
@@ -4244,7 +4418,7 @@ function AdminDashboard({ userProfile, onLogout }) {
               {!editAcessoTotal && (
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 max-h-40 overflow-y-auto">
                   {empreendimentos
-                    .filter((emp) => emp.empresaId === editUserModal.empresaId)
+                    .filter((emp) => emp.empresaId === editEmpresaId)
                     .map((emp) => (
                       <label
                         key={emp.id}
