@@ -250,6 +250,26 @@ function rankRevisao(rev) {
   return n ? parseInt(n[0], 10) : r.charCodeAt(r.length - 1) || 0;
 }
 
+function mascararRevisaoNumerica(valorBruto) {
+  const digitos = String(valorBruto || '').replace(/\D/g, '');
+  if (!digitos) return 'R00';
+  const semZerosEsquerda = digitos.replace(/^0+/, '') || '0';
+  const num = parseInt(semZerosEsquerda, 10);
+  return 'R' + String(num).padStart(2, '0');
+}
+
+function formatarDataHoraEnvio(ts) {
+  const ms = tsMillis(ts);
+  if (!ms) return 'Recente';
+  return new Date(ms).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 // Devolve o conjunto de ids que são a revisão mais recente do seu documento
 function calcularVigentes(arquivos) {
   const grupos = {};
@@ -319,8 +339,32 @@ async function obterUrlDownload(arq) {
 async function abrirDownload(arq) {
   try {
     const url = await obterUrlDownload(arq);
-    if (!window.open(url, '_blank')) window.location.href = url;
-    return true;
+    const nomeFinal = arq.nomeArquivo || `${arq.titulo || 'arquivo'}.${(arq.extensao || 'bin').toLowerCase()}`;
+
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('Falha ao baixar o conteúdo do arquivo.');
+      const blob = await resp.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = nomeFinal;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+      return true;
+    } catch (fetchErr) {
+      // Fallback caso o servidor de armazenamento bloqueie leitura direta via fetch/CORS
+      const linkFallback = document.createElement('a');
+      linkFallback.href = url;
+      linkFallback.download = nomeFinal;
+      linkFallback.setAttribute('download', nomeFinal);
+      document.body.appendChild(linkFallback);
+      linkFallback.click();
+      linkFallback.remove();
+      return true;
+    }
   } catch (e) {
     notify(e.message || 'Erro ao gerar o link de download.');
     return false;
@@ -1683,17 +1727,23 @@ function AdminDashboard({ userProfile, onLogout }) {
       return;
     }
     const tituloFinal = (upTitulo.trim() || upFile.name).toLowerCase();
-    const revisaoFinal = upRevisao.trim().toUpperCase();
-    const duplicado = arquivos.find(
+    const revisaoFinal = mascararRevisaoNumerica(upRevisao);
+    const numNovaRev = rankRevisao(revisaoFinal);
+    const revsExistentesMesmoDoc = arquivos.filter(
       (a) =>
         a.empreendimentoId === upEmpId &&
         a.disciplina === (upDisciplina || 'Geral') &&
-        (a.titulo || '').trim().toLowerCase() === tituloFinal &&
-        a.revisao === revisaoFinal
+        (a.titulo || '').trim().toLowerCase() === tituloFinal
     );
-    if (duplicado) {
-      notify(`Erro: já existe a revisão ${revisaoFinal} de "${duplicado.titulo}". Use a próxima revisão (ex.: R01).`);
-      return;
+    if (revsExistentesMesmoDoc.length > 0) {
+      const maiorRevExistente = Math.max(...revsExistentesMesmoDoc.map((a) => rankRevisao(a.revisao)));
+      if (numNovaRev <= maiorRevExistente) {
+        const proximaSugerida = 'R' + String(maiorRevExistente + 1).padStart(2, '0');
+        notify(
+          `Erro: a revisão deve seguir ordem crescente. A maior revisão cadastrada para este documento é R${String(maiorRevExistente).padStart(2, '0')}; informe uma revisão superior (ex.: ${proximaSugerida}).`
+        );
+        return;
+      }
     }
     setUploading(true);
     try {
@@ -2115,6 +2165,43 @@ function AdminDashboard({ userProfile, onLogout }) {
                 <span className="text-zinc-600">{currentTabInfo.label}</span>
               </div>
             </div>
+          {!loading && extensoesDisponiveisEscopo.length > 0 && (
+            <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-slate-600 mr-1">
+                  Subpastas por tipo:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedExt('TODAS')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
+                    selectedExt === 'TODAS'
+                      ? 'bg-[#2B547E] text-white border-[#2B547E]'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  Todos ({arquivosBaseEscopo.length})
+                </button>
+                {extensoesDisponiveisEscopo.map(({ ext, qtd }) => (
+                  <button
+                    key={ext}
+                    type="button"
+                    onClick={() => setSelectedExt(selectedExt === ext ? 'TODAS' : ext)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition ${
+                      selectedExt === ext
+                        ? 'bg-[#2B547E] text-white border-[#2B547E]'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Folder className="w-3.5 h-3.5" />
+                    <span>{ext}</span>
+                    <span className="opacity-75 font-sans">({qtd})</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {loading ? (
             <div className="text-center py-12 text-slate-500">Carregando dados da plataforma...</div>
           ) : (
@@ -2206,11 +2293,27 @@ function AdminDashboard({ userProfile, onLogout }) {
                           </label>
                           <input
                             type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
                             required
                             value={upRevisao}
-                            onChange={(e) => setUpRevisao(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (
+                                e.ctrlKey ||
+                                e.metaKey ||
+                                e.altKey ||
+                                ['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)
+                              ) {
+                                return;
+                              }
+                              if (!/^[0-9]$/.test(e.key)) {
+                                e.preventDefault();
+                              }
+                            }}
+                            onChange={(e) => setUpRevisao(mascararRevisaoNumerica(e.target.value))}
                             placeholder="R00"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm uppercase"
+                            title="Digite apenas o número da revisão (ex: 0, 1, 2 -> R00, R01, R02)"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
                           />
                         </div>
                       </div>
@@ -3860,9 +3963,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                   ) : (
                     <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
                       {arqsFiltradosDossie.map((arq) => {
-                        const dataEnvio = arq.enviadoEm?.seconds
-                          ? new Date(arq.enviadoEm.seconds * 1000).toLocaleDateString('pt-BR')
-                          : 'Recente';
+                        const dataEnvio = formatarDataHoraEnvio(arq.enviadoEm);
 
                         return (
                           <div
@@ -4481,7 +4582,9 @@ function ClientDashboard({ userProfile, onLogout }) {
   const [disciplinas, setDisciplinas] = useState([]);
   const [selectedEmp, setSelectedEmp] = useState('TODOS');
   const [selectedDisc, setSelectedDisc] = useState('TODAS');
+  const [selectedExt, setSelectedExt] = useState('TODAS');
   const [expandedEmps, setExpandedEmps] = useState({});
+  const [expandedDiscs, setExpandedDiscs] = useState({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [busca, setBusca] = useState('');
   const [loading, setLoading] = useState(true);
@@ -4614,19 +4717,23 @@ function ClientDashboard({ userProfile, onLogout }) {
     }
 
     const tituloFinal = (colabTitulo.trim() || colabFile.name).toLowerCase();
-    const revisaoFinal = colabRevisao.trim().toUpperCase();
-    const duplicado = arquivos.find(
+    const revisaoFinal = mascararRevisaoNumerica(colabRevisao);
+    const numNovaRevColab = rankRevisao(revisaoFinal);
+    const revsExistentesColab = arquivos.filter(
       (a) =>
         a.empreendimentoId === colabEmpId &&
         a.disciplina === (colabDisciplina || 'Geral') &&
-        (a.titulo || '').trim().toLowerCase() === tituloFinal &&
-        a.revisao === revisaoFinal
+        (a.titulo || '').trim().toLowerCase() === tituloFinal
     );
-    if (duplicado) {
-      notify(
-        `Erro: já existe a revisão ${revisaoFinal} de "${duplicado.titulo}". Utilize a próxima revisão (ex.: R01).`
-      );
-      return;
+    if (revsExistentesColab.length > 0) {
+      const maiorRevColab = Math.max(...revsExistentesColab.map((a) => rankRevisao(a.revisao)));
+      if (numNovaRevColab <= maiorRevColab) {
+        const proximaSugeridaColab = 'R' + String(maiorRevColab + 1).padStart(2, '0');
+        notify(
+          `Erro: a revisão deve seguir ordem crescente. A maior revisão deste documento é R${String(maiorRevColab).padStart(2, '0')}; informe uma revisão superior (ex.: ${proximaSugeridaColab}).`
+        );
+        return;
+      }
     }
 
     setColabUploading(true);
@@ -4697,6 +4804,45 @@ function ClientDashboard({ userProfile, onLogout }) {
     }
   };
 
+  const handleExcluirArquivoColaborador = async (arq) => {
+    if (!arq || arq.enviadoPorId !== userProfile.id) {
+      notify('Você só pode excluir arquivos enviados por você mesmo.');
+      return;
+    }
+    if (
+      !window.confirm(
+        `Deseja realmente excluir o arquivo "${arq.titulo}" (${arq.revisao})?\n\nO arquivo será removido do empreendimento para que você possa reenviá-lo corrigido.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      if (arq.storagePath) {
+        await supabase.storage.from(STORAGE_BUCKET).remove([arq.storagePath]);
+      }
+      await deleteDoc(doc(db, 'arquivos', arq.id));
+
+      const qHist = query(
+        collection(db, 'historico_entregas'),
+        where('arquivoIdOriginal', '==', arq.id)
+      );
+      const snapHist = await getDocs(qHist);
+      for (const hDoc of snapHist.docs) {
+        await updateDoc(doc(db, 'historico_entregas', hDoc.id), {
+          statusArquivo: 'Removido pelo Colaborador',
+          expurgadoEm: serverTimestamp(),
+        });
+      }
+
+      setArquivos((prev) => prev.filter((item) => item.id !== arq.id));
+      notify(`Arquivo "${arq.titulo}" excluído com sucesso.`);
+    } catch (err) {
+      console.error('Erro ao excluir arquivo do colaborador:', err);
+      notify('Erro ao excluir arquivo: ' + (err.message || err.code));
+    }
+  };
+
   const handleDownloadComProtocolo = async (arq) => {
     const liberado = await abrirDownload(arq);
     if (!liberado) return;
@@ -4721,15 +4867,24 @@ function ClientDashboard({ userProfile, onLogout }) {
     }));
   };
 
+  const toggleExpandDisc = (chaveDisc) => {
+    setExpandedDiscs((prev) => ({
+      ...prev,
+      [chaveDisc]: !prev[chaveDisc],
+    }));
+  };
+
   const selecionarTodosProjetos = () => {
     setSelectedEmp('TODOS');
     setSelectedDisc('TODAS');
+    setSelectedExt('TODAS');
     setMobileMenuOpen(false);
   };
 
   const selecionarEmpreendimento = (empId) => {
     setSelectedEmp(empId);
     setSelectedDisc('TODAS');
+    setSelectedExt('TODAS');
     setExpandedEmps((prev) => ({ ...prev, [empId]: true }));
     setMobileMenuOpen(false);
   };
@@ -4737,21 +4892,56 @@ function ClientDashboard({ userProfile, onLogout }) {
   const selecionarDisciplina = (empId, discNome) => {
     setSelectedEmp(empId);
     setSelectedDisc(discNome);
+    setSelectedExt('TODAS');
+    setExpandedEmps((prev) => ({ ...prev, [empId]: true }));
+    setExpandedDiscs((prev) => ({ ...prev, [`${empId}::${discNome}`]: true }));
+    setMobileMenuOpen(false);
+  };
+
+  const selecionarExtensao = (empId, discNome, extNome) => {
+    setSelectedEmp(empId);
+    setSelectedDisc(discNome);
+    setSelectedExt(extNome);
+    setExpandedEmps((prev) => ({ ...prev, [empId]: true }));
+    setExpandedDiscs((prev) => ({ ...prev, [`${empId}::${discNome}`]: true }));
     setMobileMenuOpen(false);
   };
 
   const [mostrarAnteriores, setMostrarAnteriores] = useState(false);
   const vigentes = useMemo(() => calcularVigentes(arquivos), [arquivos]);
 
+  const arquivosBaseEscopo = useMemo(() => {
+    return arquivos.filter((arq) => {
+      const matchEmp = selectedEmp === 'TODOS' || arq.empreendimentoId === selectedEmp;
+      const matchDisc = selectedDisc === 'TODAS' || arq.disciplina === selectedDisc;
+      const matchVigencia = mostrarAnteriores || vigentes.has(arq.id);
+      return matchEmp && matchDisc && matchVigencia;
+    });
+  }, [arquivos, selectedEmp, selectedDisc, mostrarAnteriores, vigentes]);
+
+  const extensoesDisponiveisEscopo = useMemo(() => {
+    const counts = {};
+    arquivosBaseEscopo.forEach((a) => {
+      const ext = (a.extensao || a.nomeArquivo?.split('.').pop() || 'OUTROS').toUpperCase();
+      counts[ext] = (counts[ext] || 0) + 1;
+    });
+    return Object.entries(counts)
+      .map(([ext, qtd]) => ({ ext, qtd }))
+      .sort((a, b) => a.ext.localeCompare(b.ext, 'pt-BR'));
+  }, [arquivosBaseEscopo]);
+
   const arquivosVisiveis = arquivos.filter((arq) => {
     const matchEmp = selectedEmp === 'TODOS' || arq.empreendimentoId === selectedEmp;
     const matchDisc = selectedDisc === 'TODAS' || arq.disciplina === selectedDisc;
+    const extArq = (arq.extensao || arq.nomeArquivo?.split('.').pop() || 'OUTROS').toUpperCase();
+    const matchExt = selectedExt === 'TODAS' || extArq === selectedExt;
     const matchBusca =
       arq.titulo.toLowerCase().includes(busca.toLowerCase()) ||
       arq.disciplina.toLowerCase().includes(busca.toLowerCase()) ||
-      arq.nomeArquivo.toLowerCase().includes(busca.toLowerCase());
+      arq.nomeArquivo.toLowerCase().includes(busca.toLowerCase()) ||
+      extArq.toLowerCase().includes(busca.toLowerCase());
     const matchVigencia = mostrarAnteriores || vigentes.has(arq.id);
-    return matchEmp && matchDisc && matchBusca && matchVigencia;
+    return matchEmp && matchDisc && matchExt && matchBusca && matchVigencia;
   });
 
   const empAtualObj = empreendimentos.find((e) => e.id === selectedEmp);
@@ -4925,25 +5115,94 @@ function ClientDashboard({ userProfile, onLogout }) {
                       {isExpanded && disciplinasDoEmp.length > 0 && (
                         <div className="bg-zinc-50/60 border-y border-zinc-100 py-0.5">
                           {disciplinasDoEmp.map((discNome) => {
-                            const qtdDisc = arqsDoEmp.filter((a) => a.disciplina === discNome).length;
+                            const arqsDisc = arqsDoEmp.filter((a) => a.disciplina === discNome);
+                            const qtdDisc = arqsDisc.length;
+                            const chaveDisc = `${emp.id}::${discNome}`;
+                            const isDiscExpanded = !!expandedDiscs[chaveDisc];
                             const isDiscSelected =
-                              selectedEmp === emp.id && selectedDisc === discNome;
+                              selectedEmp === emp.id &&
+                              selectedDisc === discNome &&
+                              selectedExt === 'TODAS';
+
+                            const extsDaDisc = [
+                              ...new Set(
+                                arqsDisc.map((a) =>
+                                  (a.extensao || a.nomeArquivo?.split('.').pop() || 'OUTROS').toUpperCase()
+                                )
+                              ),
+                            ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
                             return (
-                              <button
-                                key={discNome}
-                                onClick={() => selecionarDisciplina(emp.id, discNome)}
-                                className={`w-full flex items-center justify-between pl-9 pr-4 py-1.5 text-xs transition ${
-                                  isDiscSelected
-                                    ? 'bg-[#EAEDF0] text-zinc-900 font-semibold border-l-2 border-[#2B547E]'
-                                    : 'text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-900'
-                                }`}
-                              >
-                                <span className="truncate">{discNome}</span>
-                                <span className="ml-2 text-[10px] text-zinc-400 shrink-0 tabular-nums">
-                                  {qtdDisc}
-                                </span>
-                              </button>
+                              <div key={discNome}>
+                                <div
+                                  className={`flex items-center transition ${
+                                    isDiscSelected
+                                      ? 'bg-[#EAEDF0] text-zinc-900 font-semibold border-l-2 border-[#2B547E]'
+                                      : 'text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-900'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleExpandDisc(chaveDisc)}
+                                    className="pl-7 pr-1 py-1.5 text-zinc-400 hover:text-zinc-700 shrink-0"
+                                    title="Expandir tipos de arquivo"
+                                  >
+                                    {isDiscExpanded ? (
+                                      <ChevronDown className="w-3 h-3" />
+                                    ) : (
+                                      <ChevronRight className="w-3 h-3" />
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => selecionarDisciplina(emp.id, discNome)}
+                                    className="flex-1 flex items-center justify-between pr-4 py-1.5 text-xs text-left min-w-0"
+                                  >
+                                    <span className="truncate">{discNome}</span>
+                                    <span className="ml-2 text-[10px] text-zinc-400 shrink-0 tabular-nums">
+                                      {qtdDisc}
+                                    </span>
+                                  </button>
+                                </div>
+
+                                {isDiscExpanded && extsDaDisc.length > 0 && (
+                                  <div className="bg-white/70 py-0.5 border-y border-zinc-100/80">
+                                    {extsDaDisc.map((extNome) => {
+                                      const qtdExt = arqsDisc.filter(
+                                        (a) =>
+                                          (a.extensao || a.nomeArquivo?.split('.').pop() || 'OUTROS').toUpperCase() ===
+                                          extNome
+                                      ).length;
+                                      const isExtSelected =
+                                        selectedEmp === emp.id &&
+                                        selectedDisc === discNome &&
+                                        selectedExt === extNome;
+
+                                      return (
+                                        <button
+                                          key={extNome}
+                                          type="button"
+                                          onClick={() => selecionarExtensao(emp.id, discNome, extNome)}
+                                          className={`w-full flex items-center justify-between pl-12 pr-4 py-1 text-[11px] transition ${
+                                            isExtSelected
+                                              ? 'bg-[#EAEDF0] text-zinc-900 font-semibold border-l-2 border-[#2B547E]'
+                                              : 'text-zinc-500 hover:bg-zinc-100/60 hover:text-zinc-900'
+                                          }`}
+                                        >
+                                          <span className="inline-flex items-center gap-1.5 truncate">
+                                            <Folder className="w-3 h-3 text-zinc-400 shrink-0" />
+                                            <span className="font-mono uppercase">{extNome}</span>
+                                          </span>
+                                          <span className="ml-2 text-[10px] text-zinc-400 shrink-0 tabular-nums">
+                                            {qtdExt}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -4995,7 +5254,25 @@ function ClientDashboard({ userProfile, onLogout }) {
                 {selectedDisc !== 'TODAS' && (
                   <>
                     <span className="text-zinc-300">|</span>
-                    <span className="text-zinc-800 font-semibold truncate">{selectedDisc}</span>
+                    <button
+                      type="button"
+                      onClick={() => selecionarDisciplina(selectedEmp, selectedDisc)}
+                      className={`truncate ${
+                        selectedExt === 'TODAS'
+                          ? 'text-zinc-800 font-semibold'
+                          : 'text-[#2B547E] hover:underline'
+                      }`}
+                    >
+                      {selectedDisc}
+                    </button>
+                  </>
+                )}
+                {selectedExt !== 'TODAS' && (
+                  <>
+                    <span className="text-zinc-300">|</span>
+                    <span className="text-zinc-800 font-mono font-semibold uppercase truncate">
+                      {selectedExt}
+                    </span>
                   </>
                 )}
               </div>
@@ -5007,7 +5284,9 @@ function ClientDashboard({ userProfile, onLogout }) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-xl font-bold text-slate-900">
-                {selectedDisc !== 'TODAS'
+                {selectedExt !== 'TODAS'
+                  ? `${selectedDisc !== 'TODAS' ? `${selectedDisc} • ` : ''}Arquivos .${selectedExt.toLowerCase()}`
+                  : selectedDisc !== 'TODAS'
                   ? selectedDisc
                   : empAtualObj
                   ? empAtualObj.nomeObra
@@ -5057,9 +5336,7 @@ function ClientDashboard({ userProfile, onLogout }) {
           ) : (
             <div className="grid grid-cols-1 gap-3">
               {arquivosVisiveis.map((arq) => {
-                const dataEnvio = arq.enviadoEm?.seconds
-                  ? new Date(arq.enviadoEm.seconds * 1000).toLocaleDateString('pt-BR')
-                  : 'Recente';
+                const dataEnvio = formatarDataHoraEnvio(arq.enviadoEm);
 
                 return (
                   <div
@@ -5096,13 +5373,39 @@ function ClientDashboard({ userProfile, onLogout }) {
                       </p>
                     </div>
 
-                    <button
-                      onClick={() => handleDownloadComProtocolo(arq)}
-                      className="flex items-center justify-center gap-2 px-5 py-2.5 bg-[#2B547E] hover:bg-[#224365] text-white font-semibold rounded-lg text-sm transition shadow-sm shrink-0"
-                    >
-                      <Download className="w-4 h-4" />
-                      Baixar Arquivo
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {vigentes.has(arq.id) ? (
+                        <button
+                          onClick={() => handleDownloadComProtocolo(arq)}
+                          className="flex items-center justify-center gap-2 px-5 py-2.5 bg-[#2B547E] hover:bg-[#224365] text-white font-semibold rounded-lg text-sm transition shadow-sm"
+                        >
+                          <Download className="w-4 h-4" />
+                          Baixar Arquivo
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          title="Versão superada — download indisponível"
+                          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-100 text-zinc-400 border border-zinc-200 font-semibold rounded-lg text-xs cursor-not-allowed"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          Download Indisponível
+                        </button>
+                      )}
+
+                      {isColaborador && arq.enviadoPorId === userProfile.id && (
+                        <button
+                          type="button"
+                          onClick={() => handleExcluirArquivoColaborador(arq)}
+                          title="Excluir este arquivo enviado por você"
+                          aria-label={`Excluir arquivo ${arq.titulo}`}
+                          className="p-2.5 rounded-lg text-red-600 hover:bg-red-50 border border-red-200 transition"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -5197,11 +5500,27 @@ function ClientDashboard({ userProfile, onLogout }) {
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     required
                     value={colabRevisao}
-                    onChange={(e) => setColabRevisao(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.ctrlKey ||
+                        e.metaKey ||
+                        e.altKey ||
+                        ['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)
+                      ) {
+                        return;
+                      }
+                      if (!/^[0-9]$/.test(e.key)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => setColabRevisao(mascararRevisaoNumerica(e.target.value))}
                     placeholder="R00"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm uppercase"
+                    title="Digite apenas o número da revisão (ex: 0, 1, 2 -> R00, R01, R02)"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
                   />
                 </div>
               </div>
