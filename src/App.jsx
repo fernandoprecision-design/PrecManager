@@ -811,6 +811,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [userSenha, setUserSenha] = useState('');
   const [userAcessoTotal, setUserAcessoTotal] = useState(true);
   const [userEmpsPermitidos, setUserEmpsPermitidos] = useState([]);
+  const [userDisciplinasPermitidas, setUserDisciplinasPermitidas] = useState([]);
   const [userPrazoDias, setUserPrazoDias] = useState('PERMANENTE');
   const [userDataCustom, setUserDataCustom] = useState('');
   const [salvandoUser, setSalvandoUser] = useState(false);
@@ -822,6 +823,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [editUserRole, setEditUserRole] = useState('client');
   const [editAcessoTotal, setEditAcessoTotal] = useState(true);
   const [editEmpsPermitidos, setEditEmpsPermitidos] = useState([]);
+  const [editDisciplinasPermitidas, setEditDisciplinasPermitidas] = useState([]);
   const [editPrazoModo, setEditPrazoModo] = useState('MANTER');
   const [editDataCustom, setEditDataCustom] = useState('');
   const [salvandoPermissoes, setSalvandoPermissoes] = useState(false);
@@ -1244,6 +1246,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         }
       }
 
+      const discsLimpa = userRole === 'collaborator' ? userDisciplinasPermitidas : [];
       await setDoc(doc(db, 'users', targetUid), {
         nome: userNome.trim(),
         cargo: userCargo.trim(),
@@ -1253,6 +1256,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         role: userRole,
         acessoTotal: userAcessoTotal,
         empreendimentosPermitidos: userEmpsPermitidos,
+        disciplinasPermitidas: discsLimpa,
         expiraEm: expiraEmTimestamp,
         criadoEm: serverTimestamp(),
       });
@@ -1297,6 +1301,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       setUserSenha('');
       setUserAcessoTotal(true);
       setUserEmpsPermitidos([]);
+      setUserDisciplinasPermitidas([]);
       setUserPrazoDias('PERMANENTE');
       setUserDataCustom('');
       carregarDados();
@@ -1344,6 +1349,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     setEditUserRole(u.role === 'collaborator' ? 'collaborator' : 'client');
     setEditAcessoTotal(u.acessoTotal !== false);
     setEditEmpsPermitidos(u.empreendimentosPermitidos || []);
+    setEditDisciplinasPermitidas(Array.isArray(u.disciplinasPermitidas) ? u.disciplinasPermitidas : []);
     setEditPrazoModo('MANTER');
     setEditDataCustom('');
   };
@@ -1398,6 +1404,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         role: editUserRole,
         acessoTotal: editAcessoTotal,
         empreendimentosPermitidos: listaFinalEmps,
+        disciplinasPermitidas: editUserRole === 'collaborator' ? editDisciplinasPermitidas : [],
       };
       if (editPrazoModo !== 'MANTER') {
         payload.expiraEm = calcularTimestampExpiracao(editPrazoModo, editDataCustom);
@@ -2745,13 +2752,50 @@ function AdminDashboard({ userProfile, onLogout }) {
                         </label>
                         <select
                           value={userRole}
-                          onChange={(e) => setUserRole(e.target.value)}
+                          onChange={(e) => {
+                            const r = e.target.value;
+                            setUserRole(r);
+                            if (r !== 'collaborator') setUserDisciplinasPermitidas([]);
+                          }}
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
                         >
                           <option value="client">Cliente (Visualizar e Baixar Arquivos)</option>
                           <option value="collaborator">Colaborador (Visualizar, Baixar e Enviar Arquivos)</option>
                         </select>
                       </div>
+
+                      {userRole === 'collaborator' && (
+                        <div className="p-3 rounded-xl bg-[#2B547E]/5 border border-[#2B547E]/20 space-y-2">
+                          <label className="block text-xs font-bold text-[#2B547E] uppercase tracking-wider">
+                            Categorias / Disciplinas Globais (Todos os Projetos)
+                          </label>
+                          <p className="text-[11px] text-slate-600 leading-snug">
+                            Se marcar uma ou mais categorias (ex.: Topografia), o colaborador terá acesso a <strong>todos os projetos</strong> nessas disciplinas para enviar e baixar arquivos.
+                          </p>
+                          <div className="space-y-1 max-h-32 overflow-y-auto pt-1">
+                            {disciplinas.map((d) => (
+                              <label
+                                key={d.id}
+                                className="flex items-center gap-2 text-xs text-slate-800 p-1 rounded hover:bg-white cursor-pointer"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={userDisciplinasPermitidas.includes(d.nome)}
+                                  onChange={() =>
+                                    setUserDisciplinasPermitidas((prev) =>
+                                      prev.includes(d.nome)
+                                        ? prev.filter((item) => item !== d.nome)
+                                        : [...prev, d.nome]
+                                    )
+                                  }
+                                  className="rounded text-[#2B547E]"
+                                />
+                                <span>{d.nome}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -3652,7 +3696,17 @@ function AdminDashboard({ userProfile, onLogout }) {
                       <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-3 shadow-xs">
                         {/* Empresas encontradas na pesquisa */}
                         {empresasEncontradas.length > 0 && (
-                          <div className="space-y-1.5">
+                          <div className="flex items-start gap-3">
+                      {vigentes.has(arq.id) && (
+                        <input
+                          type="checkbox"
+                          checked={selectedArqIds.includes(arq.id)}
+                          onChange={() => toggleSelecionarArquivo(arq.id)}
+                          aria-label={`Selecionar ${arq.titulo} para download em lote`}
+                          className="mt-1 w-4 h-4 rounded border-slate-300 text-[#2B547E] focus:ring-[#2B547E] cursor-pointer shrink-0"
+                        />
+                      )}
+                      <div className="space-y-1.5">
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
                               Empresas encontradas — clique para ver os usuários ({empresasEncontradas.length})
                             </span>
@@ -4420,13 +4474,50 @@ function AdminDashboard({ userProfile, onLogout }) {
                 </label>
                 <select
                   value={editUserRole}
-                  onChange={(e) => setEditUserRole(e.target.value)}
+                  onChange={(e) => {
+                    const r = e.target.value;
+                    setEditUserRole(r);
+                    if (r !== 'collaborator') setEditDisciplinasPermitidas([]);
+                  }}
                   className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
                 >
                   <option value="client">Cliente (Visualizar e Baixar Arquivos)</option>
                   <option value="collaborator">Colaborador (Visualizar, Baixar e Enviar Arquivos)</option>
                 </select>
               </div>
+
+              {editUserRole === 'collaborator' && (
+                <div className="p-3 rounded-xl bg-[#2B547E]/5 border border-[#2B547E]/20 space-y-2">
+                  <label className="block text-xs font-bold text-[#2B547E] uppercase tracking-wider">
+                    Categorias / Disciplinas Globais (Todos os Projetos)
+                  </label>
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    Marque as categorias que este colaborador atende em <strong>todos os projetos</strong> (ex.: Topografia).
+                  </p>
+                  <div className="space-y-1 max-h-32 overflow-y-auto pt-1">
+                    {disciplinas.map((d) => (
+                      <label
+                        key={d.id}
+                        className="flex items-center gap-2 text-xs text-slate-800 p-1 rounded hover:bg-white cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={editDisciplinasPermitidas.includes(d.nome)}
+                          onChange={() =>
+                            setEditDisciplinasPermitidas((prev) =>
+                              prev.includes(d.nome)
+                                ? prev.filter((item) => item !== d.nome)
+                                : [...prev, d.nome]
+                            )
+                          }
+                          className="rounded text-[#2B547E]"
+                        />
+                        <span>{d.nome}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Ajuste de Prazo */}
               <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
@@ -4594,6 +4685,22 @@ function ClientDashboard({ userProfile, onLogout }) {
         }
       }
 
+      const discsGlobaisColab =
+        userProfile.role === 'collaborator' && Array.isArray(userProfile.disciplinasPermitidas)
+          ? userProfile.disciplinasPermitidas
+          : [];
+
+      if (discsGlobaisColab.length > 0) {
+        try {
+          const snapTodosEmps = await getDocs(collection(db, 'empreendimentos'));
+          snapTodosEmps.docs.forEach((d) => {
+            mapaEmps.set(d.id, { id: d.id, ...d.data() });
+          });
+        } catch (e) {
+          console.warn('Erro ao listar empreendimentos para colaborador por categoria:', e);
+        }
+      }
+
       const listaEmps = Array.from(mapaEmps.values()).sort((a, b) =>
         (a.nomeObra || '').localeCompare(b.nomeObra || '', 'pt-BR')
       );
@@ -4620,8 +4727,24 @@ function ClientDashboard({ userProfile, onLogout }) {
             listaArqs.push({ id: d.id, ...d.data() });
           });
         }
-        listaArqs.sort((a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0));
-        setArquivos(listaArqs);
+        const discsColabFiltro =
+          userProfile.role === 'collaborator' &&
+          Array.isArray(userProfile.disciplinasPermitidas) &&
+          userProfile.disciplinasPermitidas.length > 0
+            ? userProfile.disciplinasPermitidas
+            : null;
+
+        const listaFiltradaPorCategoria = discsColabFiltro
+          ? listaArqs.filter(
+              (a) =>
+                discsColabFiltro.includes(a.disciplina) || a.enviadoPorId === userProfile.id
+            )
+          : listaArqs;
+
+        listaFiltradaPorCategoria.sort(
+          (a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0)
+        );
+        setArquivos(listaFiltradaPorCategoria);
       } else {
         setArquivos([]);
       }
@@ -4652,8 +4775,18 @@ function ClientDashboard({ userProfile, onLogout }) {
       selectedEmp !== 'TODOS' ? selectedEmp : empreendimentos[0]?.id || '';
     setColabEmpId(obraInicial);
     setColabTitulo('');
+    const discsPermitidasUser =
+      Array.isArray(userProfile.disciplinasPermitidas) && userProfile.disciplinasPermitidas.length > 0
+        ? userProfile.disciplinasPermitidas
+        : null;
     setColabDisciplina(
-      selectedDisc !== 'TODAS' ? selectedDisc : disciplinas[0]?.nome || 'Geral / Implantação'
+      discsPermitidasUser
+        ? discsPermitidasUser.includes(selectedDisc)
+          ? selectedDisc
+          : discsPermitidasUser[0]
+        : selectedDisc !== 'TODAS'
+        ? selectedDisc
+        : disciplinas[0]?.nome || 'Geral / Implantação'
     );
     setColabRevisao('R00');
     setColabFile(null);
@@ -4874,6 +5007,8 @@ function ClientDashboard({ userProfile, onLogout }) {
   };
 
   const [mostrarAnteriores, setMostrarAnteriores] = useState(false);
+  const [selectedArqIds, setSelectedArqIds] = useState([]);
+  const [baixandoLote, setBaixandoLote] = useState(false);
   const vigentes = useMemo(() => calcularVigentes(arquivos), [arquivos]);
 
   const arquivosBaseEscopo = useMemo(() => {
@@ -4909,6 +5044,51 @@ function ClientDashboard({ userProfile, onLogout }) {
     const matchVigencia = mostrarAnteriores || vigentes.has(arq.id);
     return matchEmp && matchDisc && matchExt && matchBusca && matchVigencia;
   });
+
+  const toggleSelecionarArquivo = (arqId) => {
+    setSelectedArqIds((prev) =>
+      prev.includes(arqId) ? prev.filter((id) => id !== arqId) : [...prev, arqId]
+    );
+  };
+
+  const handleBaixarSelecionados = async () => {
+    const alvos = arquivosVisiveis.filter(
+      (a) => selectedArqIds.includes(a.id) && vigentes.has(a.id)
+    );
+    if (alvos.length === 0) {
+      notify('Selecione ao menos um arquivo vigente para baixar.');
+      return;
+    }
+
+    setBaixandoLote(true);
+    let sucessos = 0;
+    try {
+      for (const arq of alvos) {
+        const liberado = await abrirDownload(arq);
+        if (liberado) {
+          sucessos += 1;
+          try {
+            await addDoc(collection(db, 'logs_download'), {
+              arquivoId: arq.id,
+              arquivoNome: `${arq.titulo} (${arq.revisao})`,
+              empreendimentoNome: arq.empreendimentoNome,
+              clienteId: userProfile.id,
+              clienteNome: `${userProfile.empresa} - ${userProfile.nome}`,
+              baixadoEm: serverTimestamp(),
+            });
+          } catch (err) {
+            console.error('Erro ao registrar protocolo em lote:', err);
+          }
+          // Pequena pausa para o navegador processar múltiplos downloads sem engasgar
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      }
+      setSelectedArqIds([]);
+      notify(`${sucessos} de ${alvos.length} arquivo(s) enviado(s) para download.`);
+    } finally {
+      setBaixandoLote(false);
+    }
+  };
 
   const empAtualObj = empreendimentos.find((e) => e.id === selectedEmp);
 
@@ -5300,7 +5480,37 @@ function ClientDashboard({ userProfile, onLogout }) {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3">
+            <div className="space-y-3">
+              {selectedArqIds.length > 0 && (
+                <div className="bg-[#2D2E32] text-white px-4 py-3 rounded-xl shadow-sm flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{selectedArqIds.length} arquivo(s) marcado(s) para download</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedArqIds([])}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/20 text-white transition"
+                    >
+                      Limpar seleção
+                    </button>
+                    <button
+                      type="button"
+                      disabled={baixandoLote}
+                      onClick={handleBaixarSelecionados}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-500 text-white transition"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      {baixandoLote
+                        ? 'Baixando arquivos...'
+                        : `Baixar Selecionados (${selectedArqIds.length})`}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3">
               {arquivosVisiveis.map((arq) => {
                 const dataEnvio = formatarDataHoraEnvio(arq.enviadoEm);
 
@@ -5337,6 +5547,7 @@ function ClientDashboard({ userProfile, onLogout }) {
                           </span>
                         )}
                       </p>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -5452,7 +5663,13 @@ function ClientDashboard({ userProfile, onLogout }) {
                     onChange={(e) => setColabDisciplina(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
                   >
-                    {disciplinas.map((d) => (
+                    {(Array.isArray(userProfile.disciplinasPermitidas) &&
+                    userProfile.disciplinasPermitidas.length > 0
+                      ? disciplinas.filter((d) =>
+                          userProfile.disciplinasPermitidas.includes(d.nome)
+                        )
+                      : disciplinas
+                    ).map((d) => (
                       <option key={d.id} value={d.nome}>
                         {d.nome}
                       </option>
