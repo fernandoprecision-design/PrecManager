@@ -3696,17 +3696,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                       <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-3 shadow-xs">
                         {/* Empresas encontradas na pesquisa */}
                         {empresasEncontradas.length > 0 && (
-                          <div className="flex items-start gap-3">
-                      {vigentes.has(arq.id) && (
-                        <input
-                          type="checkbox"
-                          checked={selectedArqIds.includes(arq.id)}
-                          onChange={() => toggleSelecionarArquivo(arq.id)}
-                          aria-label={`Selecionar ${arq.titulo} para download em lote`}
-                          className="mt-1 w-4 h-4 rounded border-slate-300 text-[#2B547E] focus:ring-[#2B547E] cursor-pointer shrink-0"
-                        />
-                      )}
-                      <div className="space-y-1.5">
+                          <div className="space-y-1.5">
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
                               Empresas encontradas — clique para ver os usuários ({empresasEncontradas.length})
                             </span>
@@ -5521,7 +5511,17 @@ function ClientDashboard({ userProfile, onLogout }) {
                       vigentes.has(arq.id) ? '' : 'opacity-70'
                     }`}
                   >
-                    <div className="space-y-1.5">
+                    <div className="flex items-start gap-3">
+                      {vigentes.has(arq.id) && (
+                        <input
+                          type="checkbox"
+                          checked={selectedArqIds.includes(arq.id)}
+                          onChange={() => toggleSelecionarArquivo(arq.id)}
+                          aria-label={`Selecionar ${arq.titulo} para download em lote`}
+                          className="mt-1 w-4 h-4 rounded border-slate-300 text-[#2B547E] focus:ring-[#2B547E] cursor-pointer shrink-0"
+                        />
+                      )}
+                      <div className="space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-zinc-800 text-white">
                           {arq.revisao}
@@ -5547,6 +5547,7 @@ function ClientDashboard({ userProfile, onLogout }) {
                           </span>
                         )}
                       </p>
+                      </div>
                       </div>
                     </div>
 
