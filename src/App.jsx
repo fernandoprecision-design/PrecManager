@@ -5586,6 +5586,7 @@ function ClientDashboard({ userProfile, onLogout }) {
                   </div>
                 );
               })}
+              </div>
             </div>
           )}
           </div>
