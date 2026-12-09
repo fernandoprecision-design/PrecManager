@@ -61,7 +61,10 @@ import {
   KeyRound,
   ArrowLeft,
   LayoutDashboard,
+  FileCheck2,
 } from 'lucide-react';
+import ModuloCertidoes from './ModuloCertidoes';
+import ModuloRH from './ModuloRH';
 
 const PORTAL_URL = 'https://prec-manager.vercel.app';
 
@@ -763,7 +766,7 @@ function AppInner() {
     );
   }
 
-  return userProfile.role === 'admin' ? (
+  return userProfile.role === 'admin' || userProfile.role === 'hr' ? (
     <AdminDashboard userProfile={userProfile} onLogout={handleLogout} />
   ) : (
     <ClientDashboard userProfile={userProfile} onLogout={handleLogout} />
@@ -774,7 +777,8 @@ function AppInner() {
    PAINEL ADMINISTRATIVO (GRUPO PRECISION)
 ============================================================================ */
 function AdminDashboard({ userProfile, onLogout }) {
-  const [activeTab, setActiveTab] = useState('visao');
+  const isRHOnly = userProfile?.role === 'hr';
+  const [activeTab, setActiveTab] = useState(isRHOnly ? 'rh' : 'visao');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [empresas, setEmpresas] = useState([]);
@@ -917,7 +921,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       const carregarTudo = () =>
         Promise.all([
           ler('empresas'),
-          ler('users', query(collection(db, 'users'), where('role', 'in', ['client', 'collaborator']))),
+          ler('users', query(collection(db, 'users'), where('role', 'in', ['client', 'collaborator', 'hr']))),
           ler('empreendimentos'),
           ler('arquivos'),
           ler('historico_entregas'),
@@ -1346,7 +1350,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     setEditUserModal(u);
     setEditUserEmpresaId(u.empresaId || '');
     setEditManterProjetosVigentes('MANTER');
-    setEditUserRole(u.role === 'collaborator' ? 'collaborator' : 'client');
+    setEditUserRole(['collaborator', 'hr'].includes(u.role) ? u.role : 'client');
     setEditAcessoTotal(u.acessoTotal !== false);
     setEditEmpsPermitidos(u.empreendimentosPermitidos || []);
     setEditDisciplinasPermitidas(Array.isArray(u.disciplinasPermitidas) ? u.disciplinasPermitidas : []);
@@ -1907,26 +1911,37 @@ function AdminDashboard({ userProfile, onLogout }) {
     }
   };
 
-  const navGroups = [
-    {
-      title: 'Operacional',
-      items: [
-        { id: 'visao', label: 'Visão Geral', icon: LayoutDashboard, count: null },
-        { id: 'arquivos', label: 'Entregas & Arquivos', icon: FileText, count: arquivos.length },
-        { id: 'empresas', label: 'Empresas Clientes', icon: Building2, count: empresas.length },
-        { id: 'empreendimentos', label: 'Empreendimentos', icon: FolderKanban, count: empreendimentos.length },
-      ],
-    },
-    {
-      title: 'Governança & Acervo',
-      items: [
-        { id: 'usuarios', label: 'Usuários & Prazos', icon: Users, count: usuarios.length },
-        { id: 'disciplinas', label: 'Disciplinas', icon: Tags, count: disciplinas.length },
-        { id: 'historico', label: 'Histórico Permanente', icon: Archive, count: historico.length },
-        { id: 'logs', label: 'Protocolo Downloads', icon: CheckCircle2, count: logs.length },
-      ],
-    },
-  ];
+  const navGroups = isRHOnly
+    ? [
+        {
+          title: 'Departamento Pessoal',
+          items: [
+            { id: 'rh', label: 'RH & Vencimentos', icon: UserCheck, count: null },
+          ],
+        },
+      ]
+    : [
+        {
+          title: 'Operacional',
+          items: [
+            { id: 'visao', label: 'Visão Geral', icon: LayoutDashboard, count: null },
+            { id: 'arquivos', label: 'Entregas & Arquivos', icon: FileText, count: arquivos.length },
+            { id: 'empresas', label: 'Empresas Clientes', icon: Building2, count: empresas.length },
+            { id: 'empreendimentos', label: 'Empreendimentos', icon: FolderKanban, count: empreendimentos.length },
+            { id: 'certidoes', label: 'Certidões & Viabilidades', icon: FileCheck2, count: null },
+          ],
+        },
+        {
+          title: 'Governança & Acervo',
+          items: [
+            { id: 'rh', label: 'RH & Vencimentos', icon: UserCheck, count: null },
+            { id: 'usuarios', label: 'Usuários & Prazos', icon: Users, count: usuarios.length },
+            { id: 'disciplinas', label: 'Disciplinas', icon: Tags, count: disciplinas.length },
+            { id: 'historico', label: 'Histórico Permanente', icon: Archive, count: historico.length },
+            { id: 'logs', label: 'Protocolo Downloads', icon: CheckCircle2, count: logs.length },
+          ],
+        },
+      ];
 
   const currentTabInfo =
     navGroups.flatMap((g) => g.items).find((item) => item.id === activeTab) || navGroups[0].items[0];
@@ -2185,6 +2200,25 @@ function AdminDashboard({ userProfile, onLogout }) {
                   usuarios={usuarios}
                   logs={logs}
                   onIrPara={setActiveTab}
+                />
+              )}
+
+              {activeTab === 'certidoes' && !isRHOnly && (
+                <ModuloCertidoes
+                  userProfile={userProfile}
+                  empresas={empresas}
+                  empreendimentos={empreendimentos}
+                  notify={notify}
+                  abrirDownload={abrirDownload}
+                />
+              )}
+
+              {activeTab === 'rh' && (
+                <ModuloRH
+                  userProfile={userProfile}
+                  empreendimentos={empreendimentos}
+                  notify={notify}
+                  abrirDownload={abrirDownload}
                 />
               )}
 
@@ -2761,6 +2795,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                         >
                           <option value="client">Cliente (Visualizar e Baixar Arquivos)</option>
                           <option value="collaborator">Colaborador (Visualizar, Baixar e Enviar Arquivos)</option>
+                          <option value="hr">RH / Departamento Pessoal (Acesso exclusivo ao Módulo RH)</option>
                         </select>
                       </div>
 
@@ -2958,7 +2993,11 @@ function AdminDashboard({ userProfile, onLogout }) {
                                 <td className="py-3.5 px-4">
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <p className="font-semibold text-slate-900">{u.nome}</p>
-                                    {u.role === 'collaborator' ? (
+                                    {u.role === 'hr' ? (
+                                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-200">
+                                        RH / DP
+                                      </span>
+                                    ) : u.role === 'collaborator' ? (
                                       <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#2B547E]/10 text-[#2B547E] border border-[#2B547E]/25">
                                         Colaborador
                                       </span>
@@ -4473,6 +4512,7 @@ function AdminDashboard({ userProfile, onLogout }) {
                 >
                   <option value="client">Cliente (Visualizar e Baixar Arquivos)</option>
                   <option value="collaborator">Colaborador (Visualizar, Baixar e Enviar Arquivos)</option>
+                          <option value="hr">RH / Departamento Pessoal (Acesso exclusivo ao Módulo RH)</option>
                 </select>
               </div>
 
@@ -4624,6 +4664,7 @@ function ClientDashboard({ userProfile, onLogout }) {
   const [empreendimentos, setEmpreendimentos] = useState([]);
   const [arquivos, setArquivos] = useState([]);
   const [disciplinas, setDisciplinas] = useState([]);
+  const [clientSection, setClientSection] = useState('PROJETOS'); // 'PROJETOS' | 'CERTIDOES'
   const [selectedEmp, setSelectedEmp] = useState('TODOS');
   const [selectedDisc, setSelectedDisc] = useState('TODAS');
   const [selectedExt, setSelectedExt] = useState('TODAS');
@@ -4964,6 +5005,7 @@ function ClientDashboard({ userProfile, onLogout }) {
   };
 
   const selecionarTodosProjetos = () => {
+    setClientSection('PROJETOS');
     setSelectedEmp('TODOS');
     setSelectedDisc('TODAS');
     setSelectedExt('TODAS');
@@ -4971,6 +5013,7 @@ function ClientDashboard({ userProfile, onLogout }) {
   };
 
   const selecionarEmpreendimento = (empId) => {
+    setClientSection('PROJETOS');
     setSelectedEmp(empId);
     setSelectedDisc('TODAS');
     setSelectedExt('TODAS');
@@ -4979,6 +5022,7 @@ function ClientDashboard({ userProfile, onLogout }) {
   };
 
   const selecionarDisciplina = (empId, discNome) => {
+    setClientSection('PROJETOS');
     setSelectedEmp(empId);
     setSelectedDisc(discNome);
     setSelectedExt('TODAS');
@@ -4988,6 +5032,7 @@ function ClientDashboard({ userProfile, onLogout }) {
   };
 
   const selecionarExtensao = (empId, discNome, extNome) => {
+    setClientSection('PROJETOS');
     setSelectedEmp(empId);
     setSelectedDisc(discNome);
     setSelectedExt(extNome);
@@ -5155,17 +5200,33 @@ function ClientDashboard({ userProfile, onLogout }) {
           }`}
         >
           <div className="w-12 bg-[#2D2E32] text-zinc-300 flex flex-col items-center py-3 justify-between shrink-0">
-            <button
-              onClick={selecionarTodosProjetos}
-              title="Todos os Projetos"
-              className={`w-8 h-8 rounded flex items-center justify-center transition ${
-                selectedEmp === 'TODOS'
-                  ? 'bg-white/15 text-white'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Layers className="w-4 h-4" />
-            </button>
+            <div className="flex flex-col items-center gap-2">
+              <button
+                onClick={selecionarTodosProjetos}
+                title="Projetos & Entregas"
+                className={`w-8 h-8 rounded flex items-center justify-center transition ${
+                  clientSection === 'PROJETOS'
+                    ? 'bg-white/15 text-white'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <Layers className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => {
+                  setClientSection('CERTIDOES');
+                  setMobileMenuOpen(false);
+                }}
+                title="Certidões, Viabilidades & Protocolos"
+                className={`w-8 h-8 rounded flex items-center justify-center transition ${
+                  clientSection === 'CERTIDOES'
+                    ? 'bg-white/15 text-white'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <FileCheck2 className="w-4 h-4" />
+              </button>
+            </div>
 
             <button
               onClick={onLogout}
@@ -5193,13 +5254,30 @@ function ClientDashboard({ userProfile, onLogout }) {
               <button
                 onClick={selecionarTodosProjetos}
                 className={`w-full flex items-center justify-between px-4 py-2 text-[13px] transition ${
-                  selectedEmp === 'TODOS'
+                  clientSection === 'PROJETOS' && selectedEmp === 'TODOS'
                     ? 'bg-[#EAEDF0] text-zinc-900 font-semibold border-l-2 border-[#2B547E]'
                     : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
                 }`}
               >
                 <span>Todos os Projetos</span>
                 <span className="text-[11px] text-zinc-500 tabular-nums">{arquivos.length}</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setClientSection('CERTIDOES');
+                  setMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-4 py-2 text-[13px] transition ${
+                  clientSection === 'CERTIDOES'
+                    ? 'bg-[#EAEDF0] text-zinc-900 font-semibold border-l-2 border-[#2B547E]'
+                    : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <FileCheck2 className="w-3.5 h-3.5 text-[#2B547E] shrink-0" />
+                  <span>Certidões & Viabilidades</span>
+                </span>
               </button>
 
               <div className="mt-2 pt-2 border-t border-zinc-100">
@@ -5363,6 +5441,32 @@ function ClientDashboard({ userProfile, onLogout }) {
 
         <main className="flex-1 min-w-0 bg-white lg:bg-[#F7F8F9] p-4 sm:p-7 space-y-6">
           <div className="max-w-6xl mx-auto space-y-6">
+            {clientSection === 'CERTIDOES' ? (
+              <>
+                <div className="pb-3 border-b border-zinc-200 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={selecionarTodosProjetos}
+                      className="text-[#2B547E] font-medium hover:underline"
+                    >
+                      Portal
+                    </button>
+                    <span className="text-zinc-300">|</span>
+                    <span className="text-zinc-800 font-semibold">
+                      Certidões, Diretrizes, Viabilidades & Protocolos
+                    </span>
+                  </div>
+                </div>
+                <ModuloCertidoes
+                  userProfile={userProfile}
+                  empreendimentos={empreendimentos}
+                  notify={notify}
+                  abrirDownload={abrirDownload}
+                />
+              </>
+            ) : (
+              <>
             {/* Breadcrumb objetivo estilo Sienge */}
             <div className="pb-3 border-b border-zinc-200 flex items-center justify-between gap-4">
               <div className="flex items-center gap-2 text-xs min-w-0">
@@ -5589,6 +5693,8 @@ function ClientDashboard({ userProfile, onLogout }) {
               </div>
             </div>
           )}
+              </>
+            )}
           </div>
         </main>
       </div>
