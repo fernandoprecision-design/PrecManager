@@ -30,6 +30,7 @@ import {
   Download,
   Upload,
   Users,
+  UserPlus,
   Plus,
   LogOut,
   CheckCircle2,
@@ -1177,8 +1178,9 @@ function AdminDashboard({ userProfile, onLogout }) {
       notify('A senha provisória deve ter no mínimo 6 caracteres.');
       return;
     }
-    if (!userAcessoTotal && userEmpsPermitidos.length === 0) {
-      notify('Selecione pelo menos um empreendimento permitido ou marque "Acesso Total".');
+    const temDiscGlobalNovo = userRole === 'collaborator' && userDisciplinasPermitidas.length > 0;
+    if (!userAcessoTotal && userEmpsPermitidos.length === 0 && !temDiscGlobalNovo) {
+      notify('Selecione pelo menos um empreendimento permitido, marque uma disciplina global ou ative "Acesso Total".');
       return;
     }
     if (userPrazoDias === 'CUSTOM' && !userDataCustom) {
@@ -1395,8 +1397,9 @@ function AdminDashboard({ userProfile, onLogout }) {
       }
     }
 
-    if (!editAcessoTotal && listaFinalEmps.length === 0) {
-      notify('Selecione ao menos um empreendimento ou ative o Acesso Total.');
+    const temDiscGlobalEdit = editUserRole === 'collaborator' && editDisciplinasPermitidas.length > 0;
+    if (!editAcessoTotal && listaFinalEmps.length === 0 && !temDiscGlobalEdit) {
+      notify('Selecione ao menos um empreendimento, marque uma disciplina global ou ative o Acesso Total.');
       return;
     }
 
@@ -3025,7 +3028,17 @@ function AdminDashboard({ userProfile, onLogout }) {
                                   )}
                                 </td>
                                 <td className="py-3.5 px-4">
-                                  {total ? (
+                                  {Array.isArray(u.disciplinasPermitidas) && u.disciplinasPermitidas.length > 0 ? (
+                                    <div className="space-y-0.5">
+                                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2B547E]">
+                                        <Unlock className="w-3.5 h-3.5" />
+                                        Todos os clientes (Global)
+                                      </span>
+                                      <p className="text-[11px] text-slate-600 font-medium">
+                                        Cat.: {u.disciplinasPermitidas.join(', ')}
+                                      </p>
+                                    </div>
+                                  ) : total ? (
                                     <div className="space-y-0.5">
                                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                                         <Unlock className="w-3.5 h-3.5" />
@@ -4683,6 +4696,43 @@ function ClientDashboard({ userProfile, onLogout }) {
   const [colabFile, setColabFile] = useState(null);
   const [colabUploading, setColabUploading] = useState(false);
 
+  // Dados e Modais de Gestão Operacional do Colaborador (Novo Empreendimento, Novo Usuário, Alocar Usuário em Projeto)
+  const isColabGestor =
+    isColaborador &&
+    Array.isArray(userProfile.disciplinasPermitidas) &&
+    userProfile.disciplinasPermitidas.length > 0;
+
+  const [empresasColab, setEmpresasColab] = useState([]);
+  const [usuariosColab, setUsuariosColab] = useState([]);
+
+  // Modal Novo Empreendimento (Colaborador)
+  const [colabNovoEmpOpen, setColabNovoEmpOpen] = useState(false);
+  const [colabEmpEmpresaId, setColabEmpEmpresaId] = useState('');
+  const [colabEmpNome, setColabEmpNome] = useState('');
+  const [colabEmpLocal, setColabEmpLocal] = useState('');
+  const [colabEmpStatus, setColabEmpStatus] = useState('Em Andamento');
+  const [colabSalvandoEmp, setColabSalvandoEmp] = useState(false);
+
+  // Modal Novo Usuário (Colaborador)
+  const [colabNovoUserOpen, setColabNovoUserOpen] = useState(false);
+  const [cUserEmpresaId, setCUserEmpresaId] = useState('');
+  const [cUserNome, setCUserNome] = useState('');
+  const [cUserCargo, setCUserCargo] = useState('');
+  const [cUserRole, setCUserRole] = useState('client');
+  const [cUserEmail, setCUserEmail] = useState('');
+  const [cUserSenha, setCUserSenha] = useState('');
+  const [cUserAcessoTotal, setCUserAcessoTotal] = useState(true);
+  const [cUserEmpsPermitidos, setCUserEmpsPermitidos] = useState([]);
+  const [cUserPrazoDias, setCUserPrazoDias] = useState('PERMANENTE');
+  const [cUserDataCustom, setCUserDataCustom] = useState('');
+  const [colabSalvandoUser, setColabSalvandoUser] = useState(false);
+
+  // Modal Alocar Usuário em Projeto (Colaborador)
+  const [colabAlocarOpen, setColabAlocarOpen] = useState(false);
+  const [colabAlocarEmpId, setColabAlocarEmpId] = useState('');
+  const [colabAlocarBusca, setColabAlocarBusca] = useState('');
+  const [colabVinculando, setColabVinculando] = useState(false);
+
   const carregarPortalCliente = useCallback(async () => {
     setLoading(true);
     try {
@@ -4745,7 +4795,36 @@ function ClientDashboard({ userProfile, onLogout }) {
 
       const idsPermitidos = listaEmps.map((e) => e.id);
 
-      if (idsPermitidos.length > 0) {
+      const discsColabFiltro =
+        userProfile.role === 'collaborator' &&
+        Array.isArray(userProfile.disciplinasPermitidas) &&
+        userProfile.disciplinasPermitidas.length > 0
+          ? userProfile.disciplinasPermitidas
+          : null;
+
+      if (discsColabFiltro) {
+        const mapaArqsGlobal = new Map();
+        for (let i = 0; i < discsColabFiltro.length; i += 10) {
+          const loteDisc = discsColabFiltro.slice(i, i + 10);
+          const qDisc = query(
+            collection(db, 'arquivos'),
+            where('disciplina', 'in', loteDisc)
+          );
+          const snapDisc = await getDocs(qDisc);
+          snapDisc.docs.forEach((d) => mapaArqsGlobal.set(d.id, { id: d.id, ...d.data() }));
+        }
+        const qProprios = query(
+          collection(db, 'arquivos'),
+          where('enviadoPorId', '==', userProfile.id)
+        );
+        const snapProprios = await getDocs(qProprios);
+        snapProprios.docs.forEach((d) => mapaArqsGlobal.set(d.id, { id: d.id, ...d.data() }));
+
+        const listaGlobal = Array.from(mapaArqsGlobal.values()).sort(
+          (a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0)
+        );
+        setArquivos(listaGlobal);
+      } else if (idsPermitidos.length > 0) {
         const listaArqs = [];
         for (let i = 0; i < idsPermitidos.length; i += 10) {
           const lote = idsPermitidos.slice(i, i + 10);
@@ -4758,24 +4837,8 @@ function ClientDashboard({ userProfile, onLogout }) {
             listaArqs.push({ id: d.id, ...d.data() });
           });
         }
-        const discsColabFiltro =
-          userProfile.role === 'collaborator' &&
-          Array.isArray(userProfile.disciplinasPermitidas) &&
-          userProfile.disciplinasPermitidas.length > 0
-            ? userProfile.disciplinasPermitidas
-            : null;
-
-        const listaFiltradaPorCategoria = discsColabFiltro
-          ? listaArqs.filter(
-              (a) =>
-                discsColabFiltro.includes(a.disciplina) || a.enviadoPorId === userProfile.id
-            )
-          : listaArqs;
-
-        listaFiltradaPorCategoria.sort(
-          (a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0)
-        );
-        setArquivos(listaFiltradaPorCategoria);
+        listaArqs.sort((a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0));
+        setArquivos(listaArqs);
       } else {
         setArquivos([]);
       }
@@ -4789,6 +4852,25 @@ function ClientDashboard({ userProfile, onLogout }) {
         listaDiscs.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
         setDisciplinas(listaDiscs);
         setColabDisciplina((atual) => atual || listaDiscs[0]?.nome || 'Geral / Implantação');
+
+        if (discsGlobaisColab.length > 0) {
+          try {
+            const [snapEmpsAll, snapUsersAll] = await Promise.all([
+              getDocs(collection(db, 'empresas')),
+              getDocs(query(collection(db, 'users'), where('role', 'in', ['client', 'collaborator']))),
+            ]);
+            const lEmpsAll = snapEmpsAll.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
+            const lUsersAll = snapUsersAll.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
+            setEmpresasColab(lEmpsAll);
+            setUsuariosColab(lUsersAll);
+          } catch (gestErr) {
+            console.warn('Erro ao carregar empresas/usuários para colaborador gestor:', gestErr);
+          }
+        }
       }
     } catch (err) {
       console.error(err);
@@ -4800,6 +4882,258 @@ function ClientDashboard({ userProfile, onLogout }) {
   useEffect(() => {
     carregarPortalCliente();
   }, [carregarPortalCliente]);
+
+  const calcExpiracaoColab = (modo, dataCustom) => {
+    if (modo === 'PERMANENTE') return null;
+    if (modo === 'CUSTOM') {
+      if (!dataCustom) return null;
+      return Timestamp.fromDate(new Date(`${dataCustom}T23:59:59`));
+    }
+    const d = new Date();
+    d.setDate(d.getDate() + parseInt(modo, 10));
+    return Timestamp.fromDate(d);
+  };
+
+  const abrirModalNovoEmpreendimentoColab = () => {
+    setColabEmpEmpresaId(empresasColab[0]?.id || userProfile.empresaId || '');
+    setColabEmpNome('');
+    setColabEmpLocal('');
+    setColabEmpStatus('Em Andamento');
+    setColabNovoEmpOpen(true);
+  };
+
+  const handleSalvarEmpreendimentoColab = async (e) => {
+    e.preventDefault();
+    if (!colabEmpEmpresaId || !colabEmpNome.trim()) {
+      notify('Selecione a empresa cliente e informe o nome do empreendimento.');
+      return;
+    }
+    setColabSalvandoEmp(true);
+    try {
+      const empObj = empresasColab.find((item) => item.id === colabEmpEmpresaId);
+      const novoDoc = await addDoc(collection(db, 'empreendimentos'), {
+        empresaId: colabEmpEmpresaId,
+        empresaNome: empObj ? empObj.nome : '',
+        nomeObra: colabEmpNome.trim(),
+        localizacao: colabEmpLocal.trim(),
+        status: colabEmpStatus,
+        criadoPorId: userProfile.id,
+        criadoPorNome: userProfile.nome,
+        criadoEm: serverTimestamp(),
+      });
+      setColabNovoEmpOpen(false);
+      setColabEmpNome('');
+      setColabEmpLocal('');
+      await carregarPortalCliente();
+      setSelectedEmp(novoDoc.id);
+      notify('Empreendimento cadastrado com sucesso!');
+    } catch (err) {
+      console.error('Erro ao cadastrar empreendimento (colaborador):', err);
+      notify('Erro ao cadastrar empreendimento: ' + (err.message || err.code));
+    } finally {
+      setColabSalvandoEmp(false);
+    }
+  };
+
+  const abrirModalNovoUsuarioColab = () => {
+    setCUserEmpresaId(empresasColab[0]?.id || userProfile.empresaId || '');
+    setCUserNome('');
+    setCUserCargo('');
+    setCUserRole('client');
+    setCUserEmail('');
+    setCUserSenha('');
+    setCUserAcessoTotal(true);
+    setCUserEmpsPermitidos([]);
+    setCUserPrazoDias('PERMANENTE');
+    setCUserDataCustom('');
+    setColabNovoUserOpen(true);
+  };
+
+  const handleCriarUsuarioColab = async (e) => {
+    e.preventDefault();
+    if (!cUserEmpresaId) {
+      notify('Selecione a empresa vinculada ao usuário.');
+      return;
+    }
+    if (cUserSenha.length < 6) {
+      notify('A senha provisória deve ter no mínimo 6 caracteres.');
+      return;
+    }
+    if (!cUserAcessoTotal && cUserEmpsPermitidos.length === 0) {
+      notify('Selecione ao menos um empreendimento permitido ou marque "Acesso Total".');
+      return;
+    }
+    if (cUserPrazoDias === 'CUSTOM' && !cUserDataCustom) {
+      notify('Informe a data limite de expiração.');
+      return;
+    }
+
+    setColabSalvandoUser(true);
+    try {
+      const empresaObj = empresasColab.find((emp) => emp.id === cUserEmpresaId);
+      const expiraEmTimestamp = calcExpiracaoColab(cUserPrazoDias, cUserDataCustom);
+      const emailLimpo = cUserEmail.trim();
+      let targetUid = null;
+
+      try {
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, emailLimpo, cUserSenha);
+        targetUid = cred.user.uid;
+        await signOut(secondaryAuth);
+      } catch (authErr) {
+        if (authErr.code === 'auth/email-already-in-use') {
+          try {
+            const adminToken = await auth.currentUser.getIdToken();
+            const apiRes = await fetch('/api/manage-user', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${adminToken}`,
+              },
+              body: JSON.stringify({
+                action: 'ensure-auth-user',
+                email: emailLimpo,
+                password: cUserSenha,
+                displayName: cUserNome.trim(),
+              }),
+            });
+            if (apiRes.ok) {
+              const apiData = await apiRes.json();
+              targetUid = apiData.uid;
+            }
+          } catch (apiErr) {
+            console.warn('API manage-user indisponível:', apiErr);
+          }
+
+          if (!targetUid) {
+            try {
+              const existingCred = await signInWithEmailAndPassword(
+                secondaryAuth,
+                emailLimpo,
+                cUserSenha
+              );
+              targetUid = existingCred.user.uid;
+              await signOut(secondaryAuth);
+            } catch (signInErr) {
+              throw new Error(
+                'Este e-mail já possui um login ativo no Firebase Authentication com outra senha. Utilize a senha anterior ou solicite ao administrador.'
+              );
+            }
+          }
+        } else {
+          throw authErr;
+        }
+      }
+
+      await setDoc(doc(db, 'users', targetUid), {
+        nome: cUserNome.trim(),
+        cargo: cUserCargo.trim(),
+        empresaId: cUserEmpresaId,
+        empresa: empresaObj ? empresaObj.nome : '',
+        email: emailLimpo,
+        role: cUserRole,
+        acessoTotal: cUserAcessoTotal,
+        empreendimentosPermitidos: cUserEmpsPermitidos,
+        disciplinasPermitidas: [],
+        expiraEm: expiraEmTimestamp,
+        criadoPorId: userProfile.id,
+        criadoPorNome: userProfile.nome,
+        criadoEm: serverTimestamp(),
+      });
+
+      setColabNovoUserOpen(false);
+      await carregarPortalCliente();
+      notify(`Usuário "${cUserNome.trim()}" cadastrado com sucesso!`);
+    } catch (err) {
+      console.error('Erro ao cadastrar usuário (colaborador):', err);
+      notify('Erro ao cadastrar usuário: ' + (err.message || err.code));
+    } finally {
+      setColabSalvandoUser(false);
+    }
+  };
+
+  const abrirModalAlocarColab = () => {
+    const obraDefault =
+      selectedEmp !== 'TODOS' ? selectedEmp : empreendimentos[0]?.id || '';
+    setColabAlocarEmpId(obraDefault);
+    setColabAlocarBusca('');
+    setColabAlocarOpen(true);
+  };
+
+  const handleVincularUsuarioColab = async (empObj, userObj) => {
+    if (!empObj || !userObj) return;
+    setColabVinculando(true);
+    try {
+      const listaAtual = Array.isArray(userObj.empreendimentosPermitidos)
+        ? userObj.empreendimentosPermitidos
+        : [];
+      const novaLista = [...new Set([...listaAtual, empObj.id])];
+      await updateDoc(doc(db, 'users', userObj.id), {
+        empreendimentosPermitidos: novaLista,
+      });
+      setUsuariosColab((prev) =>
+        prev.map((u) =>
+          u.id === userObj.id ? { ...u, empreendimentosPermitidos: novaLista } : u
+        )
+      );
+      notify(`"${userObj.nome}" (${userObj.empresa}) alocado em "${empObj.nomeObra}"!`);
+    } catch (err) {
+      console.error('Erro ao alocar usuário:', err);
+      notify('Erro ao alocar usuário: ' + (err.message || err.code));
+    } finally {
+      setColabVinculando(false);
+    }
+  };
+
+  const handleDesvincularUsuarioColab = async (empObj, userObj) => {
+    if (!empObj || !userObj) return;
+    const isPropTotal = userObj.empresaId === empObj.empresaId && userObj.acessoTotal !== false;
+    if (
+      !window.confirm(
+        `Remover o acesso de "${userObj.nome}" ao projeto "${empObj.nomeObra}"?`
+      )
+    ) {
+      return;
+    }
+    setColabVinculando(true);
+    try {
+      const listaAtual = Array.isArray(userObj.empreendimentosPermitidos)
+        ? userObj.empreendimentosPermitidos
+        : [];
+      if (isPropTotal) {
+        const outros = empreendimentos
+          .filter((o) => o.empresaId === empObj.empresaId && o.id !== empObj.id)
+          .map((o) => o.id);
+        const novaLista = [...new Set([...listaAtual.filter((id) => id !== empObj.id), ...outros])];
+        await updateDoc(doc(db, 'users', userObj.id), {
+          acessoTotal: false,
+          empreendimentosPermitidos: novaLista,
+        });
+        setUsuariosColab((prev) =>
+          prev.map((u) =>
+            u.id === userObj.id
+              ? { ...u, acessoTotal: false, empreendimentosPermitidos: novaLista }
+              : u
+          )
+        );
+      } else {
+        const novaLista = listaAtual.filter((id) => id !== empObj.id);
+        await updateDoc(doc(db, 'users', userObj.id), {
+          empreendimentosPermitidos: novaLista,
+        });
+        setUsuariosColab((prev) =>
+          prev.map((u) =>
+            u.id === userObj.id ? { ...u, empreendimentosPermitidos: novaLista } : u
+          )
+        );
+      }
+      notify(`Acesso de "${userObj.nome}" removido deste projeto.`);
+    } catch (err) {
+      console.error('Erro ao remover acesso:', err);
+      notify('Erro ao remover acesso: ' + (err.message || err.code));
+    } finally {
+      setColabVinculando(false);
+    }
+  };
 
   const abrirModalUploadColaborador = () => {
     const obraInicial =
@@ -5149,6 +5483,38 @@ function ClientDashboard({ userProfile, onLogout }) {
         </div>
 
         <div className="flex items-center gap-3">
+          {isColabGestor && (
+            <div className="hidden md:flex items-center gap-2">
+              <button
+                type="button"
+                onClick={abrirModalNovoEmpreendimentoColab}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-stone-300 transition"
+                title="Cadastrar novo empreendimento"
+              >
+                <FolderKanban className="w-3.5 h-3.5 text-[#2B547E]" />
+                <span>+ Obra</span>
+              </button>
+              <button
+                type="button"
+                onClick={abrirModalNovoUsuarioColab}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-stone-300 transition"
+                title="Cadastrar novo usuário"
+              >
+                <Users className="w-3.5 h-3.5 text-[#2B547E]" />
+                <span>+ Usuário</span>
+              </button>
+              <button
+                type="button"
+                onClick={abrirModalAlocarColab}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-stone-300 transition"
+                title="Alocar usuários em projetos"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-[#2B547E]" />
+                <span>Alocar Equipe</span>
+              </button>
+            </div>
+          )}
+
           {isColaborador && empreendimentos.length > 0 && (
             <button
               onClick={abrirModalUploadColaborador}
@@ -5280,6 +5646,47 @@ function ClientDashboard({ userProfile, onLogout }) {
                 </span>
               </button>
 
+              {isColabGestor && (
+                <div className="mt-2 pt-2 border-t border-zinc-100 px-3 space-y-1">
+                  <p className="px-1 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                    Coordenação Técnica
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      abrirModalNovoEmpreendimentoColab();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-medium text-zinc-700 hover:bg-zinc-100 transition text-left"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#2B547E]" />
+                    <span>Novo Empreendimento</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      abrirModalNovoUsuarioColab();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-medium text-zinc-700 hover:bg-zinc-100 transition text-left"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 text-[#2B547E]" />
+                    <span>Cadastrar Usuário</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      abrirModalAlocarColab();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-medium text-zinc-700 hover:bg-zinc-100 transition text-left"
+                  >
+                    <UserCheck className="w-3.5 h-3.5 text-[#2B547E]" />
+                    <span>Alocar Usuário em Projeto</span>
+                  </button>
+                </div>
+              )}
+
               <div className="mt-2 pt-2 border-t border-zinc-100">
                 <p className="px-4 py-1 text-[11px] font-semibold text-zinc-500">
                   Empreendimentos ({empreendimentos.length})
@@ -5319,7 +5726,14 @@ function ClientDashboard({ userProfile, onLogout }) {
                           onClick={() => selecionarEmpreendimento(emp.id)}
                           className="flex-1 flex items-center justify-between py-2 pr-4 text-left text-[13px] min-w-0"
                         >
-                          <span className="truncate">{emp.nomeObra}</span>
+                          <span className="truncate">
+                            {emp.nomeObra}
+                            {isColaborador && emp.empresaNome && emp.empresaId !== userProfile.empresaId && (
+                              <span className="block text-[10px] font-normal text-zinc-400 truncate">
+                                {emp.empresaNome}
+                              </span>
+                            )}
+                          </span>
                           <span className="ml-2 text-[11px] text-zinc-500 shrink-0 tabular-nums">
                             {arqsDoEmp.length}
                           </span>
@@ -5704,6 +6118,472 @@ function ClientDashboard({ userProfile, onLogout }) {
         <span>Portal PrecManager • Acesso Rastreado</span>
       </footer>
 
+      {/* MODAL COLABORADOR: NOVO EMPREENDIMENTO */}
+      {isColabGestor && colabNovoEmpOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-[#2D2E32] text-white border-b-2 border-[#2B547E] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Cadastrar Novo Empreendimento</h3>
+                <p className="text-xs text-slate-300">Coordenação técnica • {userProfile.nome}</p>
+              </div>
+              <button
+                onClick={() => setColabNovoEmpOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarEmpreendimentoColab} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Empresa Cliente *
+                </label>
+                <select
+                  required
+                  value={colabEmpEmpresaId}
+                  onChange={(e) => setColabEmpEmpresaId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="">Selecione a empresa...</option>
+                  {empresasColab.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Nome do Empreendimento / Obra *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={colabEmpNome}
+                  onChange={(e) => setColabEmpNome(e.target.value)}
+                  placeholder="Ex: Loteamento Jardim das Acácias"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Cidade / Localização
+                </label>
+                <input
+                  type="text"
+                  value={colabEmpLocal}
+                  onChange={(e) => setColabEmpLocal(e.target.value)}
+                  placeholder="Ex: Guaratinguetá - SP"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+                <select
+                  value={colabEmpStatus}
+                  onChange={(e) => setColabEmpStatus(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="Em Andamento">Em Andamento</option>
+                  <option value="Concluído / Entregue">Concluído / Entregue</option>
+                </select>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setColabNovoEmpOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={colabSalvandoEmp}
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] text-white"
+                >
+                  {colabSalvandoEmp ? 'Salvando...' : 'Cadastrar Empreendimento'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL COLABORADOR: CADASTRAR USUÁRIO */}
+      {isColabGestor && colabNovoUserOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
+            <div className="px-6 py-4 bg-[#2D2E32] text-white border-b-2 border-[#2B547E] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Cadastrar Novo Usuário</h3>
+                <p className="text-xs text-slate-300">
+                  Libere acesso para clientes ou equipe técnica nos empreendimentos.
+                </p>
+              </div>
+              <button
+                onClick={() => setColabNovoUserOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCriarUsuarioColab} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Empresa Vinculada *
+                </label>
+                <select
+                  required
+                  value={cUserEmpresaId}
+                  onChange={(e) => {
+                    setCUserEmpresaId(e.target.value);
+                    setCUserEmpsPermitidos([]);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="">Selecione a empresa...</option>
+                  {empresasColab.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Nome Completo *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cUserNome}
+                    onChange={(e) => setCUserNome(e.target.value)}
+                    placeholder="Ex: Eng. Carlos Silva"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Cargo / Função
+                  </label>
+                  <input
+                    type="text"
+                    value={cUserCargo}
+                    onChange={(e) => setCUserCargo(e.target.value)}
+                    placeholder="Ex: Engenheiro / Cliente"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Perfil de Permissão *
+                </label>
+                <select
+                  value={cUserRole}
+                  onChange={(e) => setCUserRole(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="client">Cliente (Visualizar e Baixar Arquivos)</option>
+                  <option value="collaborator">Colaborador (Visualizar, Baixar e Enviar Arquivos)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    E-mail de Login *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={cUserEmail}
+                    onChange={(e) => setCUserEmail(e.target.value)}
+                    placeholder="usuario@empresa.com.br"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Senha Provisória (mín. 6) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cUserSenha}
+                    onChange={(e) => setCUserSenha(e.target.value)}
+                    placeholder="Ex: Precision@2026"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
+                <label className="block text-xs font-bold text-slate-800">
+                  Prazo Limite de Acesso
+                </label>
+                <select
+                  value={cUserPrazoDias}
+                  onChange={(e) => setCUserPrazoDias(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  <option value="PERMANENTE">Sem expiração (Permanente)</option>
+                  <option value="30">30 dias</option>
+                  <option value="60">60 dias</option>
+                  <option value="90">90 dias (3 meses)</option>
+                  <option value="180">180 dias (6 meses)</option>
+                  <option value="CUSTOM">Data específica...</option>
+                </select>
+                {cUserPrazoDias === 'CUSTOM' && (
+                  <input
+                    type="date"
+                    required
+                    value={cUserDataCustom}
+                    onChange={(e) => setCUserDataCustom(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  />
+                )}
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <label className="block text-xs font-bold text-slate-700 uppercase">
+                  Acesso aos Empreendimentos
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={cUserAcessoTotal === true}
+                    onChange={() => setCUserAcessoTotal(true)}
+                  />
+                  <span>Acesso Total (Todos os projetos da empresa)</span>
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={cUserAcessoTotal === false}
+                    onChange={() => setCUserAcessoTotal(false)}
+                  />
+                  <span>Acesso Restrito (Selecionar projetos específicos)</span>
+                </label>
+
+                {!cUserAcessoTotal && (
+                  <div className="pt-2 border-t border-slate-200 space-y-1 max-h-32 overflow-y-auto">
+                    {empreendimentos
+                      .filter((emp) => emp.empresaId === cUserEmpresaId)
+                      .map((emp) => (
+                        <label
+                          key={emp.id}
+                          className="flex items-center gap-2 text-xs text-slate-700 p-1 rounded hover:bg-white cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={cUserEmpsPermitidos.includes(emp.id)}
+                            onChange={() =>
+                              setCUserEmpsPermitidos((prev) =>
+                                prev.includes(emp.id)
+                                  ? prev.filter((id) => id !== emp.id)
+                                  : [...prev, emp.id]
+                              )
+                            }
+                          />
+                          <span>{emp.nomeObra}</span>
+                        </label>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setColabNovoUserOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={colabSalvandoUser}
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] text-white"
+                >
+                  {colabSalvandoUser ? 'Cadastrando...' : 'Cadastrar Usuário'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL COLABORADOR: ALOCAR USUÁRIOS EM PROJETOS */}
+      {isColabGestor && colabAlocarOpen && (() => {
+        const obraAlocar = empreendimentos.find((o) => o.id === colabAlocarEmpId);
+        const vinculadosObra = obraAlocar
+          ? usuariosColab.filter(
+              (u) =>
+                (u.empresaId === obraAlocar.empresaId && u.acessoTotal !== false) ||
+                (u.empreendimentosPermitidos || []).includes(obraAlocar.id)
+            )
+          : [];
+        const idsVinculados = new Set(vinculadosObra.map((u) => u.id));
+        const termoBuscaAlocar = colabAlocarBusca.trim().toLowerCase();
+        const disponiveisAlocar = obraAlocar
+          ? usuariosColab.filter((u) => {
+              if (idsVinculados.has(u.id)) return false;
+              if (!termoBuscaAlocar) return true;
+              return (
+                (u.nome || '').toLowerCase().includes(termoBuscaAlocar) ||
+                (u.empresa || '').toLowerCase().includes(termoBuscaAlocar) ||
+                (u.email || '').toLowerCase().includes(termoBuscaAlocar)
+              );
+            })
+          : [];
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
+              <div className="px-6 py-4 bg-[#2D2E32] text-white border-b-2 border-[#2B547E] flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-base">Alocar Usuários em Empreendimento</h3>
+                  <p className="text-xs text-slate-300">
+                    Selecione o projeto e vincule clientes ou colaboradores autorizados.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setColabAlocarOpen(false)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Empreendimento / Obra *
+                  </label>
+                  <select
+                    value={colabAlocarEmpId}
+                    onChange={(e) => setColabAlocarEmpId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="">Selecione o projeto...</option>
+                    {empreendimentos.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.nomeObra} {emp.empresaNome ? `— Cliente: ${emp.empresaNome}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {obraAlocar && (
+                  <>
+                    <div className="space-y-2">
+                      <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                        Usuários atualmente alocados neste projeto ({vinculadosObra.length})
+                      </span>
+                      {vinculadosObra.length === 0 ? (
+                        <p className="text-xs text-slate-500">
+                          Nenhum usuário alocado ainda.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {vinculadosObra.map((u) => (
+                            <span
+                              key={u.id}
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border bg-slate-50 border-slate-200 text-slate-800"
+                            >
+                              <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <strong>{u.nome}</strong>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-200/70 text-zinc-700">
+                                {u.empresa}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={colabVinculando}
+                                onClick={() => handleDesvincularUsuarioColab(obraAlocar, u)}
+                                title="Remover acesso deste usuário"
+                                className="ml-1 text-slate-400 hover:text-red-600"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-2 pt-3 border-t border-slate-200">
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Adicionar Usuário / Colaborador ao Projeto
+                      </label>
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={colabAlocarBusca}
+                          onChange={(e) => setColabAlocarBusca(e.target.value)}
+                          placeholder="Filtrar por nome, e-mail ou empresa..."
+                          className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pt-1">
+                        {disponiveisAlocar.length === 0 ? (
+                          <p className="text-xs text-slate-400 col-span-2 py-2">
+                            Nenhum usuário disponível encontrado.
+                          </p>
+                        ) : (
+                          disponiveisAlocar.map((u) => (
+                            <div
+                              key={u.id}
+                              className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-800 truncate">{u.nome}</p>
+                                <p className="text-[11px] text-slate-500 truncate">{u.empresa}</p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={colabVinculando}
+                                onClick={() => handleVincularUsuarioColab(obraAlocar, u)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#2B547E] hover:bg-[#224365] text-white shrink-0"
+                              >
+                                <Plus className="w-3 h-3" />
+                                Alocar
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div className="pt-3 border-t border-slate-200 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setColabAlocarOpen(false)}
+                    className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#27272A] hover:bg-zinc-700 text-white"
+                  >
+                    Concluir
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* MODAL DE ENVIO DE ARQUIVO PELO COLABORADOR */}
       {isColaborador && uploadColabOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -5738,9 +6618,7 @@ function ClientDashboard({ userProfile, onLogout }) {
                   {empreendimentos.map((emp) => (
                     <option key={emp.id} value={emp.id}>
                       {emp.nomeObra}
-                      {emp.empresaId !== userProfile.empresaId && emp.empresaNome
-                        ? ` — Cliente: ${emp.empresaNome}`
-                        : ''}
+                      {emp.empresaNome ? ` — Cliente: ${emp.empresaNome}` : ''}
                     </option>
                   ))}
                 </select>
