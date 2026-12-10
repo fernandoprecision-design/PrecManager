@@ -4705,6 +4705,19 @@ function ClientDashboard({ userProfile, onLogout }) {
   const [empresasColab, setEmpresasColab] = useState([]);
   const [usuariosColab, setUsuariosColab] = useState([]);
 
+  // Modal Nova Empresa (Colaborador)
+  const [colabNovaEmpresaOpen, setColabNovaEmpresaOpen] = useState(false);
+  const [cEmpNome, setCEmpNome] = useState('');
+  const [cEmpCnpj, setCEmpCnpj] = useState('');
+  const [cEmpIe, setCEmpIe] = useState('');
+  const [cEmpResponsavel, setCEmpResponsavel] = useState('');
+  const [cEmpEmail, setCEmpEmail] = useState('');
+  const [cEmpTelefone, setCEmpTelefone] = useState('');
+  const [cEmpEndereco, setCEmpEndereco] = useState('');
+  const [cEmpCidade, setCEmpCidade] = useState('');
+  const [cEmpObs, setCEmpObs] = useState('');
+  const [colabSalvandoEmpresa, setColabSalvandoEmpresa] = useState(false);
+
   // Modal Novo Empreendimento (Colaborador)
   const [colabNovoEmpOpen, setColabNovoEmpOpen] = useState(false);
   const [colabEmpEmpresaId, setColabEmpEmpresaId] = useState('');
@@ -4892,6 +4905,54 @@ function ClientDashboard({ userProfile, onLogout }) {
     const d = new Date();
     d.setDate(d.getDate() + parseInt(modo, 10));
     return Timestamp.fromDate(d);
+  };
+
+  const abrirModalNovaEmpresaColab = () => {
+    setCEmpNome('');
+    setCEmpCnpj('');
+    setCEmpIe('');
+    setCEmpResponsavel('');
+    setCEmpEmail('');
+    setCEmpTelefone('');
+    setCEmpEndereco('');
+    setCEmpCidade('');
+    setCEmpObs('');
+    setColabNovaEmpresaOpen(true);
+  };
+
+  const handleSalvarEmpresaColab = async (e) => {
+    e.preventDefault();
+    if (!cEmpNome.trim()) {
+      notify('Informe a Razão Social / Nome Fantasia da empresa.');
+      return;
+    }
+    setColabSalvandoEmpresa(true);
+    try {
+      const novaEmpRef = await addDoc(collection(db, 'empresas'), {
+        nome: cEmpNome.trim(),
+        cnpj: cEmpCnpj.trim(),
+        inscricaoEstadual: cEmpIe.trim(),
+        responsavel: cEmpResponsavel.trim(),
+        email: cEmpEmail.trim(),
+        telefone: cEmpTelefone.trim(),
+        endereco: cEmpEndereco.trim(),
+        cidade: cEmpCidade.trim(),
+        observacoes: cEmpObs.trim(),
+        criadoPorId: userProfile.id,
+        criadoPorNome: userProfile.nome,
+        criadoEm: serverTimestamp(),
+      });
+      setColabNovaEmpresaOpen(false);
+      await carregarPortalCliente();
+      setColabEmpEmpresaId(novaEmpRef.id);
+      setCUserEmpresaId(novaEmpRef.id);
+      notify(`Empresa "${cEmpNome.trim()}" cadastrada com sucesso!`);
+    } catch (err) {
+      console.error('Erro ao cadastrar empresa (colaborador):', err);
+      notify('Erro ao cadastrar empresa: ' + (err.message || err.code));
+    } finally {
+      setColabSalvandoEmpresa(false);
+    }
   };
 
   const abrirModalNovoEmpreendimentoColab = () => {
@@ -5487,6 +5548,15 @@ function ClientDashboard({ userProfile, onLogout }) {
             <div className="hidden md:flex items-center gap-2">
               <button
                 type="button"
+                onClick={abrirModalNovaEmpresaColab}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-stone-300 transition"
+                title="Cadastrar nova empresa cliente"
+              >
+                <Building2 className="w-3.5 h-3.5 text-[#2B547E]" />
+                <span>+ Empresa</span>
+              </button>
+              <button
+                type="button"
                 onClick={abrirModalNovoEmpreendimentoColab}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-stone-300 transition"
                 title="Cadastrar novo empreendimento"
@@ -5651,6 +5721,17 @@ function ClientDashboard({ userProfile, onLogout }) {
                   <p className="px-1 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                     Coordenação Técnica
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      abrirModalNovaEmpresaColab();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-medium text-zinc-700 hover:bg-zinc-100 transition text-left"
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-[#2B547E]" />
+                    <span>Nova Empresa Cliente</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -6118,6 +6199,167 @@ function ClientDashboard({ userProfile, onLogout }) {
         <span>Portal PrecManager • Acesso Rastreado</span>
       </footer>
 
+      {/* MODAL COLABORADOR: NOVA EMPRESA CLIENTE */}
+      {isColabGestor && colabNovaEmpresaOpen && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
+            <div className="px-6 py-4 bg-[#2D2E32] text-white border-b-2 border-[#2B547E] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Cadastrar Nova Empresa Cliente</h3>
+                <p className="text-xs text-slate-300">
+                  Apenas a Razão Social / Nome Fantasia é obrigatória.
+                </p>
+              </div>
+              <button
+                onClick={() => setColabNovaEmpresaOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarEmpresaColab} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Razão Social / Nome Fantasia *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cEmpNome}
+                    onChange={(e) => setCEmpNome(e.target.value)}
+                    placeholder="Ex: Construtora Horizonte Ltda"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    CNPJ / CPF
+                  </label>
+                  <input
+                    type="text"
+                    value={cEmpCnpj}
+                    onChange={(e) => setCEmpCnpj(e.target.value)}
+                    placeholder="00.000.000/0001-00"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Inscrição Estadual / Municipal
+                  </label>
+                  <input
+                    type="text"
+                    value={cEmpIe}
+                    onChange={(e) => setCEmpIe(e.target.value)}
+                    placeholder="Opcional"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Responsável Principal
+                  </label>
+                  <input
+                    type="text"
+                    value={cEmpResponsavel}
+                    onChange={(e) => setCEmpResponsavel(e.target.value)}
+                    placeholder="Ex: Eng. Roberto Almeida"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Telefone / WhatsApp
+                  </label>
+                  <input
+                    type="text"
+                    value={cEmpTelefone}
+                    onChange={(e) => setCEmpTelefone(e.target.value)}
+                    placeholder="(12) 99999-9999"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    E-mail Corporativo / Financeiro
+                  </label>
+                  <input
+                    type="email"
+                    value={cEmpEmail}
+                    onChange={(e) => setCEmpEmail(e.target.value)}
+                    placeholder="contato@empresa.com.br"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Endereço Completo
+                  </label>
+                  <input
+                    type="text"
+                    value={cEmpEndereco}
+                    onChange={(e) => setCEmpEndereco(e.target.value)}
+                    placeholder="Rua / Av., Número, Bairro, CEP"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Cidade / UF
+                  </label>
+                  <input
+                    type="text"
+                    value={cEmpCidade}
+                    onChange={(e) => setCEmpCidade(e.target.value)}
+                    placeholder="Ex: Guaratinguetá - SP"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Observações Internas
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={cEmpObs}
+                    onChange={(e) => setCEmpObs(e.target.value)}
+                    placeholder="Anotações de contrato, escopo ou preferências de entrega..."
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setColabNovaEmpresaOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={colabSalvandoEmpresa}
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] text-white"
+                >
+                  {colabSalvandoEmpresa ? 'Salvando...' : 'Cadastrar Empresa'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* MODAL COLABORADOR: NOVO EMPREENDIMENTO */}
       {isColabGestor && colabNovoEmpOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -6137,9 +6379,18 @@ function ClientDashboard({ userProfile, onLogout }) {
 
             <form onSubmit={handleSalvarEmpreendimentoColab} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Empresa Cliente *
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Empresa Cliente *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={abrirModalNovaEmpresaColab}
+                    className="text-[11px] font-semibold text-[#2B547E] hover:underline"
+                  >
+                    + Nova Empresa
+                  </button>
+                </div>
                 <select
                   required
                   value={colabEmpEmpresaId}
@@ -6236,9 +6487,18 @@ function ClientDashboard({ userProfile, onLogout }) {
 
             <form onSubmit={handleCriarUsuarioColab} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Empresa Vinculada *
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Empresa Vinculada *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={abrirModalNovaEmpresaColab}
+                    className="text-[11px] font-semibold text-[#2B547E] hover:underline"
+                  >
+                    + Nova Empresa
+                  </button>
+                </div>
                 <select
                   required
                   value={cUserEmpresaId}
