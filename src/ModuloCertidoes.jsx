@@ -191,6 +191,22 @@ export default function ModuloCertidoes({
         listaS.sort((a, b) => (b.dataSolicitacao || '').localeCompare(a.dataSolicitacao || ''));
         setCertidoes(listaC);
         setSolicitacoes(listaS);
+      } else if (
+        userProfile?.role === 'collaborator' &&
+        (userProfile?.todasDisciplinas === true ||
+          (Array.isArray(userProfile?.disciplinasPermitidas) &&
+            userProfile.disciplinasPermitidas.length > 0))
+      ) {
+        const [snapCertsColab, snapSolsColab] = await Promise.all([
+          getDocs(collection(db, 'certidoes')),
+          getDocs(collection(db, 'solicitacoes_certidoes')),
+        ]);
+        const listaC = snapCertsColab.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const listaS = snapSolsColab.docs.map((d) => ({ id: d.id, ...d.data() }));
+        listaC.sort((a, b) => (a.dataValidade || '9999-12-31').localeCompare(b.dataValidade || '9999-12-31'));
+        listaS.sort((a, b) => (b.dataSolicitacao || '').localeCompare(a.dataSolicitacao || ''));
+        setCertidoes(listaC);
+        setSolicitacoes(listaS);
       } else {
         const idsEmps = empreendimentos.map((e) => e.id);
         if (idsEmps.length === 0) {
