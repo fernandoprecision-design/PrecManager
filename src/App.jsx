@@ -816,6 +816,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [userSenha, setUserSenha] = useState('');
   const [userAcessoTotal, setUserAcessoTotal] = useState(true);
   const [userEmpsPermitidos, setUserEmpsPermitidos] = useState([]);
+  const [userTodasDisciplinas, setUserTodasDisciplinas] = useState(false);
   const [userDisciplinasPermitidas, setUserDisciplinasPermitidas] = useState([]);
   const [userPrazoDias, setUserPrazoDias] = useState('PERMANENTE');
   const [userDataCustom, setUserDataCustom] = useState('');
@@ -828,6 +829,7 @@ function AdminDashboard({ userProfile, onLogout }) {
   const [editUserRole, setEditUserRole] = useState('client');
   const [editAcessoTotal, setEditAcessoTotal] = useState(true);
   const [editEmpsPermitidos, setEditEmpsPermitidos] = useState([]);
+  const [editTodasDisciplinas, setEditTodasDisciplinas] = useState(false);
   const [editDisciplinasPermitidas, setEditDisciplinasPermitidas] = useState([]);
   const [editPrazoModo, setEditPrazoModo] = useState('MANTER');
   const [editDataCustom, setEditDataCustom] = useState('');
@@ -1178,7 +1180,8 @@ function AdminDashboard({ userProfile, onLogout }) {
       notify('A senha provisória deve ter no mínimo 6 caracteres.');
       return;
     }
-    const temDiscGlobalNovo = userRole === 'collaborator' && userDisciplinasPermitidas.length > 0;
+    const temDiscGlobalNovo =
+      userRole === 'collaborator' && (userTodasDisciplinas || userDisciplinasPermitidas.length > 0);
     if (!userAcessoTotal && userEmpsPermitidos.length === 0 && !temDiscGlobalNovo) {
       notify('Selecione pelo menos um empreendimento permitido, marque uma disciplina global ou ative "Acesso Total".');
       return;
@@ -1252,7 +1255,9 @@ function AdminDashboard({ userProfile, onLogout }) {
         }
       }
 
-      const discsLimpa = userRole === 'collaborator' ? userDisciplinasPermitidas : [];
+      const todasDiscsNovo = userRole === 'collaborator' && userTodasDisciplinas;
+      const discsLimpa =
+        userRole === 'collaborator' && !todasDiscsNovo ? userDisciplinasPermitidas : [];
       await setDoc(doc(db, 'users', targetUid), {
         nome: userNome.trim(),
         cargo: userCargo.trim(),
@@ -1262,6 +1267,7 @@ function AdminDashboard({ userProfile, onLogout }) {
         role: userRole,
         acessoTotal: userAcessoTotal,
         empreendimentosPermitidos: userEmpsPermitidos,
+        todasDisciplinas: todasDiscsNovo,
         disciplinasPermitidas: discsLimpa,
         expiraEm: expiraEmTimestamp,
         criadoEm: serverTimestamp(),
@@ -1307,6 +1313,7 @@ function AdminDashboard({ userProfile, onLogout }) {
       setUserSenha('');
       setUserAcessoTotal(true);
       setUserEmpsPermitidos([]);
+      setUserTodasDisciplinas(false);
       setUserDisciplinasPermitidas([]);
       setUserPrazoDias('PERMANENTE');
       setUserDataCustom('');
@@ -1355,6 +1362,7 @@ function AdminDashboard({ userProfile, onLogout }) {
     setEditUserRole(['collaborator', 'hr'].includes(u.role) ? u.role : 'client');
     setEditAcessoTotal(u.acessoTotal !== false);
     setEditEmpsPermitidos(u.empreendimentosPermitidos || []);
+    setEditTodasDisciplinas(Boolean(u.todasDisciplinas));
     setEditDisciplinasPermitidas(Array.isArray(u.disciplinasPermitidas) ? u.disciplinasPermitidas : []);
     setEditPrazoModo('MANTER');
     setEditDataCustom('');
@@ -1397,7 +1405,8 @@ function AdminDashboard({ userProfile, onLogout }) {
       }
     }
 
-    const temDiscGlobalEdit = editUserRole === 'collaborator' && editDisciplinasPermitidas.length > 0;
+    const temDiscGlobalEdit =
+      editUserRole === 'collaborator' && (editTodasDisciplinas || editDisciplinasPermitidas.length > 0);
     if (!editAcessoTotal && listaFinalEmps.length === 0 && !temDiscGlobalEdit) {
       notify('Selecione ao menos um empreendimento, marque uma disciplina global ou ative o Acesso Total.');
       return;
@@ -1411,7 +1420,9 @@ function AdminDashboard({ userProfile, onLogout }) {
         role: editUserRole,
         acessoTotal: editAcessoTotal,
         empreendimentosPermitidos: listaFinalEmps,
-        disciplinasPermitidas: editUserRole === 'collaborator' ? editDisciplinasPermitidas : [],
+        todasDisciplinas: editUserRole === 'collaborator' && editTodasDisciplinas,
+        disciplinasPermitidas:
+          editUserRole === 'collaborator' && !editTodasDisciplinas ? editDisciplinasPermitidas : [],
       };
       if (editPrazoModo !== 'MANTER') {
         payload.expiraEm = calcularTimestampExpiracao(editPrazoModo, editDataCustom);
@@ -2807,31 +2818,50 @@ function AdminDashboard({ userProfile, onLogout }) {
                           <label className="block text-xs font-bold text-[#2B547E] uppercase tracking-wider">
                             Categorias / Disciplinas Globais (Todos os Projetos)
                           </label>
-                          <p className="text-[11px] text-slate-600 leading-snug">
-                            Se marcar uma ou mais categorias (ex.: Topografia), o colaborador terá acesso a <strong>todos os projetos</strong> nessas disciplinas para enviar e baixar arquivos.
-                          </p>
-                          <div className="space-y-1 max-h-32 overflow-y-auto pt-1">
-                            {disciplinas.map((d) => (
-                              <label
-                                key={d.id}
-                                className="flex items-center gap-2 text-xs text-slate-800 p-1 rounded hover:bg-white cursor-pointer"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={userDisciplinasPermitidas.includes(d.nome)}
-                                  onChange={() =>
-                                    setUserDisciplinasPermitidas((prev) =>
-                                      prev.includes(d.nome)
-                                        ? prev.filter((item) => item !== d.nome)
-                                        : [...prev, d.nome]
-                                    )
-                                  }
-                                  className="rounded text-[#2B547E]"
-                                />
-                                <span>{d.nome}</span>
-                              </label>
-                            ))}
-                          </div>
+                          <label className="flex items-start gap-2 text-xs font-semibold text-slate-900 p-1.5 rounded bg-white border border-[#2B547E]/20 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={userTodasDisciplinas}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setUserTodasDisciplinas(checked);
+                                if (checked) setUserDisciplinasPermitidas([]);
+                              }}
+                              className="mt-0.5 rounded text-[#2B547E]"
+                            />
+                            <span>
+                              Todas as categorias (inclusive as futuras) + acesso ao módulo de Certidões
+                            </span>
+                          </label>
+                          {!userTodasDisciplinas && (
+                            <>
+                              <p className="text-[11px] text-slate-600 leading-snug">
+                                Ou marque uma ou mais categorias específicas (ex.: Topografia) para acessar <strong>todos os projetos</strong> nessas disciplinas.
+                              </p>
+                              <div className="space-y-1 max-h-32 overflow-y-auto pt-1">
+                                {disciplinas.map((d) => (
+                                  <label
+                                    key={d.id}
+                                    className="flex items-center gap-2 text-xs text-slate-800 p-1 rounded hover:bg-white cursor-pointer"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={userDisciplinasPermitidas.includes(d.nome)}
+                                      onChange={() =>
+                                        setUserDisciplinasPermitidas((prev) =>
+                                          prev.includes(d.nome)
+                                            ? prev.filter((item) => item !== d.nome)
+                                            : [...prev, d.nome]
+                                        )
+                                      }
+                                      className="rounded text-[#2B547E]"
+                                    />
+                                    <span>{d.nome}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            </>
+                          )}
                         </div>
                       )}
 
@@ -3028,14 +3058,16 @@ function AdminDashboard({ userProfile, onLogout }) {
                                   )}
                                 </td>
                                 <td className="py-3.5 px-4">
-                                  {Array.isArray(u.disciplinasPermitidas) && u.disciplinasPermitidas.length > 0 ? (
+                                  {u.todasDisciplinas || (Array.isArray(u.disciplinasPermitidas) && u.disciplinasPermitidas.length > 0) ? (
                                     <div className="space-y-0.5">
                                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2B547E]">
                                         <Unlock className="w-3.5 h-3.5" />
                                         Todos os clientes (Global)
                                       </span>
                                       <p className="text-[11px] text-slate-600 font-medium">
-                                        Cat.: {u.disciplinasPermitidas.join(', ')}
+                                        {u.todasDisciplinas
+                                          ? 'Todas as categorias (atuais e futuras) + Certidões'
+                                          : `Cat.: ${u.disciplinasPermitidas.join(', ')}`}
                                       </p>
                                     </div>
                                   ) : total ? (
@@ -4534,31 +4566,50 @@ function AdminDashboard({ userProfile, onLogout }) {
                   <label className="block text-xs font-bold text-[#2B547E] uppercase tracking-wider">
                     Categorias / Disciplinas Globais (Todos os Projetos)
                   </label>
-                  <p className="text-[11px] text-slate-600 leading-snug">
-                    Marque as categorias que este colaborador atende em <strong>todos os projetos</strong> (ex.: Topografia).
-                  </p>
-                  <div className="space-y-1 max-h-32 overflow-y-auto pt-1">
-                    {disciplinas.map((d) => (
-                      <label
-                        key={d.id}
-                        className="flex items-center gap-2 text-xs text-slate-800 p-1 rounded hover:bg-white cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={editDisciplinasPermitidas.includes(d.nome)}
-                          onChange={() =>
-                            setEditDisciplinasPermitidas((prev) =>
-                              prev.includes(d.nome)
-                                ? prev.filter((item) => item !== d.nome)
-                                : [...prev, d.nome]
-                            )
-                          }
-                          className="rounded text-[#2B547E]"
-                        />
-                        <span>{d.nome}</span>
-                      </label>
-                    ))}
-                  </div>
+                  <label className="flex items-start gap-2 text-xs font-semibold text-slate-900 p-1.5 rounded bg-white border border-[#2B547E]/20 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editTodasDisciplinas}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setEditTodasDisciplinas(checked);
+                        if (checked) setEditDisciplinasPermitidas([]);
+                      }}
+                      className="mt-0.5 rounded text-[#2B547E]"
+                    />
+                    <span>
+                      Todas as categorias (inclusive as futuras) + acesso ao módulo de Certidões
+                    </span>
+                  </label>
+                  {!editTodasDisciplinas && (
+                    <>
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        Marque as categorias que este colaborador atende em <strong>todos os projetos</strong> (ex.: Topografia).
+                      </p>
+                      <div className="space-y-1 max-h-32 overflow-y-auto pt-1">
+                        {disciplinas.map((d) => (
+                          <label
+                            key={d.id}
+                            className="flex items-center gap-2 text-xs text-slate-800 p-1 rounded hover:bg-white cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={editDisciplinasPermitidas.includes(d.nome)}
+                              onChange={() =>
+                                setEditDisciplinasPermitidas((prev) =>
+                                  prev.includes(d.nome)
+                                    ? prev.filter((item) => item !== d.nome)
+                                    : [...prev, d.nome]
+                                )
+                              }
+                              className="rounded text-[#2B547E]"
+                            />
+                            <span>{d.nome}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -4696,11 +4747,14 @@ function ClientDashboard({ userProfile, onLogout }) {
   const [colabFile, setColabFile] = useState(null);
   const [colabUploading, setColabUploading] = useState(false);
 
+  const hasTodasDisciplinas = isColaborador && Boolean(userProfile.todasDisciplinas);
+
   // Dados e Modais de Gestão Operacional do Colaborador (Novo Empreendimento, Novo Usuário, Alocar Usuário em Projeto)
   const isColabGestor =
     isColaborador &&
-    Array.isArray(userProfile.disciplinasPermitidas) &&
-    userProfile.disciplinasPermitidas.length > 0;
+    (hasTodasDisciplinas ||
+      (Array.isArray(userProfile.disciplinasPermitidas) &&
+        userProfile.disciplinasPermitidas.length > 0));
 
   const [empresasColab, setEmpresasColab] = useState([]);
   const [usuariosColab, setUsuariosColab] = useState([]);
@@ -4779,12 +4833,14 @@ function ClientDashboard({ userProfile, onLogout }) {
         }
       }
 
+      const todasDiscsUser =
+        userProfile.role === 'collaborator' && Boolean(userProfile.todasDisciplinas);
       const discsGlobaisColab =
         userProfile.role === 'collaborator' && Array.isArray(userProfile.disciplinasPermitidas)
           ? userProfile.disciplinasPermitidas
           : [];
 
-      if (discsGlobaisColab.length > 0) {
+      if (todasDiscsUser || discsGlobaisColab.length > 0) {
         try {
           const snapTodosEmps = await getDocs(collection(db, 'empreendimentos'));
           snapTodosEmps.docs.forEach((d) => {
@@ -4815,7 +4871,13 @@ function ClientDashboard({ userProfile, onLogout }) {
           ? userProfile.disciplinasPermitidas
           : null;
 
-      if (discsColabFiltro) {
+      if (todasDiscsUser) {
+        const snapAllArqs = await getDocs(collection(db, 'arquivos'));
+        const listaAllArqs = snapAllArqs.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (b.enviadoEm?.seconds || 0) - (a.enviadoEm?.seconds || 0));
+        setArquivos(listaAllArqs);
+      } else if (discsColabFiltro) {
         const mapaArqsGlobal = new Map();
         for (let i = 0; i < discsColabFiltro.length; i += 10) {
           const loteDisc = discsColabFiltro.slice(i, i + 10);
@@ -4866,7 +4928,7 @@ function ClientDashboard({ userProfile, onLogout }) {
         setDisciplinas(listaDiscs);
         setColabDisciplina((atual) => atual || listaDiscs[0]?.nome || 'Geral / Implantação');
 
-        if (discsGlobaisColab.length > 0) {
+        if (todasDiscsUser || discsGlobaisColab.length > 0) {
           try {
             const [snapEmpsAll, snapUsersAll] = await Promise.all([
               getDocs(collection(db, 'empresas')),
@@ -5202,7 +5264,9 @@ function ClientDashboard({ userProfile, onLogout }) {
     setColabEmpId(obraInicial);
     setColabTitulo('');
     const discsPermitidasUser =
-      Array.isArray(userProfile.disciplinasPermitidas) && userProfile.disciplinasPermitidas.length > 0
+      !hasTodasDisciplinas &&
+      Array.isArray(userProfile.disciplinasPermitidas) &&
+      userProfile.disciplinasPermitidas.length > 0
         ? userProfile.disciplinasPermitidas
         : null;
     setColabDisciplina(
@@ -5699,22 +5763,24 @@ function ClientDashboard({ userProfile, onLogout }) {
                 <span className="text-[11px] text-zinc-500 tabular-nums">{arquivos.length}</span>
               </button>
 
-              <button
-                onClick={() => {
-                  setClientSection('CERTIDOES');
-                  setMobileMenuOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-4 py-2 text-[13px] transition ${
-                  clientSection === 'CERTIDOES'
-                    ? 'bg-[#EAEDF0] text-zinc-900 font-semibold border-l-2 border-[#2B547E]'
-                    : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2 truncate">
-                  <FileCheck2 className="w-3.5 h-3.5 text-[#2B547E] shrink-0" />
-                  <span>Certidões & Viabilidades</span>
-                </span>
-              </button>
+              {(!isColaborador || isColabGestor) && (
+                <button
+                  onClick={() => {
+                    setClientSection('CERTIDOES');
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-4 py-2 text-[13px] transition ${
+                    clientSection === 'CERTIDOES'
+                      ? 'bg-[#EAEDF0] text-zinc-900 font-semibold border-l-2 border-[#2B547E]'
+                      : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <FileCheck2 className="w-3.5 h-3.5 text-[#2B547E] shrink-0" />
+                    <span>Certidões & Viabilidades</span>
+                  </span>
+                </button>
+              )}
 
               {isColabGestor && (
                 <div className="mt-2 pt-2 border-t border-zinc-100 px-3 space-y-1">
@@ -6908,7 +6974,8 @@ function ClientDashboard({ userProfile, onLogout }) {
                     onChange={(e) => setColabDisciplina(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
                   >
-                    {(Array.isArray(userProfile.disciplinasPermitidas) &&
+                    {(!hasTodasDisciplinas &&
+                    Array.isArray(userProfile.disciplinasPermitidas) &&
                     userProfile.disciplinasPermitidas.length > 0
                       ? disciplinas.filter((d) =>
                           userProfile.disciplinasPermitidas.includes(d.nome)
