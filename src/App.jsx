@@ -921,58 +921,67 @@ function AdminDashboard({ userProfile, onLogout }) {
         (await getDocs(q || collection(db, nome))).docs.map((d) => ({ id: d.id, ...d.data() }));
       const porNome = (campo) => (a, b) => (a[campo] || '').localeCompare(b[campo] || '', 'pt-BR');
       const porData = (campo) => (a, b) => (b[campo]?.seconds || 0) - (a[campo]?.seconds || 0);
-      const carregarTudo = () =>
-        Promise.all([
+      if (isRHOnly) {
+        const [listaEmpresasRH, listaEmpsRH] = await Promise.all([
           ler('empresas'),
-          ler('users', query(collection(db, 'users'), where('role', 'in', ['client', 'collaborator', 'hr']))),
           ler('empreendimentos'),
-          ler('arquivos'),
-          ler('historico_entregas'),
-          ler('disciplinas'),
-          ler('logs_download'),
         ]);
+        setEmpresas(listaEmpresasRH.sort(porNome('nome')));
+        setEmpreendimentos(listaEmpsRH.sort(porNome('nomeObra')));
+      } else {
+        const carregarTudo = () =>
+          Promise.all([
+            ler('empresas'),
+            ler('users', query(collection(db, 'users'), where('role', 'in', ['client', 'collaborator', 'hr']))),
+            ler('empreendimentos'),
+            ler('arquivos'),
+            ler('historico_entregas'),
+            ler('disciplinas'),
+            ler('logs_download'),
+          ]);
 
-      let [listaEmpresas, listaUsers, listaEmps, listaArqs, listaHist, listaDiscs, listaLogs] =
-        await carregarTudo();
-
-      const houveLimpeza = await executarLimpezaAutomaticaSilenciosa(listaUsers, listaArqs, listaHist);
-      if (houveLimpeza) {
-        [listaEmpresas, listaUsers, listaEmps, listaArqs, listaHist, listaDiscs, listaLogs] =
+        let [listaEmpresas, listaUsers, listaEmps, listaArqs, listaHist, listaDiscs, listaLogs] =
           await carregarTudo();
+
+        const houveLimpeza = await executarLimpezaAutomaticaSilenciosa(listaUsers, listaArqs, listaHist);
+        if (houveLimpeza) {
+          [listaEmpresas, listaUsers, listaEmps, listaArqs, listaHist, listaDiscs, listaLogs] =
+            await carregarTudo();
+        }
+
+        // Migração: apaga senhas provisórias que versões anteriores gravaram em texto puro
+        listaUsers
+          .filter((u) => u.senhaProvisoria)
+          .forEach((u) =>
+            updateDoc(doc(db, 'users', u.id), { senhaProvisoria: deleteField() }).catch(console.error)
+          );
+
+        if (listaDiscs.length === 0) {
+          listaDiscs = await Promise.all(
+            DISCIPLINAS_PADRAO.map(async (nome) => {
+              const ref = await addDoc(collection(db, 'disciplinas'), { nome, criadoEm: serverTimestamp() });
+              return { id: ref.id, nome };
+            })
+          );
+        }
+
+        setEmpresas(listaEmpresas.sort(porNome('nome')));
+        setUsuarios(listaUsers.sort(porNome('nome')));
+        setEmpreendimentos(listaEmps.sort(porNome('nomeObra')));
+        setArquivos(listaArqs.sort(porData('enviadoEm')));
+        setHistorico(listaHist.sort(porData('dataPublicacao')));
+        setLogs(listaLogs.sort(porData('baixadoEm')));
+        listaDiscs.sort(porNome('nome'));
+        setDisciplinas(listaDiscs);
+        setUpDisciplina((atual) => atual || listaDiscs[0]?.nome || '');
       }
-
-      // Migração: apaga senhas provisórias que versões anteriores gravaram em texto puro
-      listaUsers
-        .filter((u) => u.senhaProvisoria)
-        .forEach((u) =>
-          updateDoc(doc(db, 'users', u.id), { senhaProvisoria: deleteField() }).catch(console.error)
-        );
-
-      if (listaDiscs.length === 0) {
-        listaDiscs = await Promise.all(
-          DISCIPLINAS_PADRAO.map(async (nome) => {
-            const ref = await addDoc(collection(db, 'disciplinas'), { nome, criadoEm: serverTimestamp() });
-            return { id: ref.id, nome };
-          })
-        );
-      }
-
-      setEmpresas(listaEmpresas.sort(porNome('nome')));
-      setUsuarios(listaUsers.sort(porNome('nome')));
-      setEmpreendimentos(listaEmps.sort(porNome('nomeObra')));
-      setArquivos(listaArqs.sort(porData('enviadoEm')));
-      setHistorico(listaHist.sort(porData('dataPublicacao')));
-      setLogs(listaLogs.sort(porData('baixadoEm')));
-      listaDiscs.sort(porNome('nome'));
-      setDisciplinas(listaDiscs);
-      setUpDisciplina((atual) => atual || listaDiscs[0]?.nome || '');
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
       notify('Erro ao carregar os dados. Verifique a conexão e recarregue a página.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isRHOnly]);
 
   useEffect(() => {
     carregarDados();
