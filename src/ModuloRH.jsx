@@ -247,13 +247,18 @@ export default function ModuloRH({
   const [filtroFaixaAlerta, setFiltroFaixaAlerta] = useState('TODOS');
   const [filtroFuncDocId, setFiltroFuncDocId] = useState('TODOS');
 
-  // Modal Rápido de Nova Empresa na Base Unificada (a partir do RH)
+  // Modal Completo de Nova Empresa na Base Unificada (a partir do RH)
   const [modalNovaEmpRHOpen, setModalNovaEmpRHOpen] = useState(false);
   const [novaEmpDestino, setNovaEmpDestino] = useState('PROPRIA'); // 'PROPRIA' | 'TERCEIRA'
   const [novaEmpNome, setNovaEmpNome] = useState('');
   const [novaEmpCnpj, setNovaEmpCnpj] = useState('');
+  const [novaEmpIe, setNovaEmpIe] = useState('');
+  const [novaEmpResponsavel, setNovaEmpResponsavel] = useState('');
+  const [novaEmpEmail, setNovaEmpEmail] = useState('');
   const [novaEmpTelefone, setNovaEmpTelefone] = useState('');
+  const [novaEmpEndereco, setNovaEmpEndereco] = useState('');
   const [novaEmpCidade, setNovaEmpCidade] = useState('');
+  const [novaEmpObs, setNovaEmpObs] = useState('');
   const [empresasLocaisRH, setEmpresasLocaisRH] = useState([]);
   const [salvandoNovaEmpRH, setSalvandoNovaEmpRH] = useState(false);
 
@@ -525,34 +530,44 @@ export default function ModuloRH({
     setNovaEmpDestino(destino);
     setNovaEmpNome('');
     setNovaEmpCnpj('');
+    setNovaEmpIe('');
+    setNovaEmpResponsavel('');
+    setNovaEmpEmail('');
     setNovaEmpTelefone('');
+    setNovaEmpEndereco('');
     setNovaEmpCidade('');
+    setNovaEmpObs('');
     setModalNovaEmpRHOpen(true);
   };
 
   const handleSalvarNovaEmpresaRH = async (e) => {
     e.preventDefault();
     if (!novaEmpNome.trim()) {
-      notify?.('Informe o nome / razão social da empresa.', 'error');
+      notify?.('Informe pelo menos o Nome / Razão Social da empresa.', 'error');
       return;
     }
     setSalvandoNovaEmpRH(true);
     try {
-      const novoRef = await addDoc(collection(db, 'empresas'), {
+      const dadosEmpCompleta = {
         nome: novaEmpNome.trim(),
         cnpj: novaEmpCnpj.trim(),
+        inscricaoEstadual: novaEmpIe.trim(),
+        responsavel: novaEmpResponsavel.trim(),
+        email: novaEmpEmail.trim(),
         telefone: novaEmpTelefone.trim(),
+        endereco: novaEmpEndereco.trim(),
         cidade: novaEmpCidade.trim(),
+        observacoes: novaEmpObs.trim(),
+      };
+      const novoRef = await addDoc(collection(db, 'empresas'), {
+        ...dadosEmpCompleta,
         criadoPorId: userProfile?.id || '',
         criadoPorNome: userProfile?.nome || 'RH',
         criadoEm: serverTimestamp(),
       });
       const novaEmpObj = {
         id: novoRef.id,
-        nome: novaEmpNome.trim(),
-        cnpj: novaEmpCnpj.trim(),
-        telefone: novaEmpTelefone.trim(),
-        cidade: novaEmpCidade.trim(),
+        ...dadosEmpCompleta,
       };
       setEmpresasLocaisRH((prev) => [...prev, novaEmpObj]);
       if (novaEmpDestino === 'TERCEIRA') {
@@ -2030,15 +2045,15 @@ export default function ModuloRH({
         </div>
       )}
 
-      {/* MODAL NOVA EMPRESA NA BASE UNIFICADA (RH) */}
+      {/* MODAL COMPLETO DE EMPRESA NA BASE UNIFICADA (RH) */}
       {modalNovaEmpRHOpen && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
             <div className="px-6 py-4 bg-[#2D2E32] text-white border-b-2 border-[#2B547E] flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-base">Cadastrar Empresa na Base Unificada</h3>
+                <h3 className="font-bold text-base">Cadastro Completo de Empresa</h3>
                 <p className="text-xs text-slate-300">
-                  Disponível para o RH e demais módulos do portal.
+                  Apenas o Nome / Razão Social é obrigatório; preencha o restante conforme necessário.
                 </p>
               </div>
               <button
@@ -2050,34 +2065,64 @@ export default function ModuloRH({
             </div>
 
             <form onSubmit={handleSalvarNovaEmpresaRH} className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Razão Social / Nome da Empresa *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={novaEmpNome}
-                  onChange={(e) => setNovaEmpNome(e.target.value)}
-                  placeholder="Ex: Empresa Terceira / CNPJ"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                />
-              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Razão Social / Nome Fantasia *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={novaEmpNome}
+                    onChange={(e) => setNovaEmpNome(e.target.value)}
+                    placeholder="Ex: Construtora Horizonte Ltda"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900/15 focus:border-zinc-700"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">CNPJ</label>
-                <input
-                  type="text"
-                  value={novaEmpCnpj}
-                  onChange={(e) => setNovaEmpCnpj(e.target.value)}
-                  placeholder="00.000.000/0001-00"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Telefone</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    CNPJ / CPF
+                  </label>
+                  <input
+                    type="text"
+                    value={novaEmpCnpj}
+                    onChange={(e) => setNovaEmpCnpj(e.target.value)}
+                    placeholder="00.000.000/0001-00"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Inscrição Estadual / Municipal
+                  </label>
+                  <input
+                    type="text"
+                    value={novaEmpIe}
+                    onChange={(e) => setNovaEmpIe(e.target.value)}
+                    placeholder="Opcional"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Responsável Principal
+                  </label>
+                  <input
+                    type="text"
+                    value={novaEmpResponsavel}
+                    onChange={(e) => setNovaEmpResponsavel(e.target.value)}
+                    placeholder="Ex: Eng. Roberto Almeida"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Telefone / WhatsApp
+                  </label>
                   <input
                     type="text"
                     value={novaEmpTelefone}
@@ -2086,19 +2131,61 @@ export default function ModuloRH({
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Cidade / UF</label>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    E-mail Corporativo / Financeiro
+                  </label>
+                  <input
+                    type="email"
+                    value={novaEmpEmail}
+                    onChange={(e) => setNovaEmpEmail(e.target.value)}
+                    placeholder="contato@empresa.com.br"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Endereço Completo
+                  </label>
+                  <input
+                    type="text"
+                    value={novaEmpEndereco}
+                    onChange={(e) => setNovaEmpEndereco(e.target.value)}
+                    placeholder="Rua / Av., Número, Bairro, CEP"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Cidade / UF
+                  </label>
                   <input
                     type="text"
                     value={novaEmpCidade}
                     onChange={(e) => setNovaEmpCidade(e.target.value)}
-                    placeholder="Ex: Cruzeiro - SP"
+                    placeholder="Ex: Guaratinguetá - SP"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Observações Internas
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={novaEmpObs}
+                    onChange={(e) => setNovaEmpObs(e.target.value)}
+                    placeholder="Anotações de contrato, escopo ou preferências de entrega..."
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setModalNovaEmpRHOpen(false)}
@@ -2111,7 +2198,7 @@ export default function ModuloRH({
                   disabled={salvandoNovaEmpRH}
                   className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] text-white"
                 >
-                  {salvandoNovaEmpRH ? 'Salvando...' : 'Salvar Empresa'}
+                  {salvandoNovaEmpRH ? 'Salvando...' : 'Cadastrar Empresa'}
                 </button>
               </div>
             </form>
