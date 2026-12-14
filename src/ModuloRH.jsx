@@ -909,6 +909,15 @@ export default function ModuloRH({
 
             <button
               type="button"
+              onClick={() => abrirModalNovaEmpresaRH('PROPRIA')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-[#2B547E] border border-[#2B547E]/40 transition shadow-2xs"
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              + Nova Empresa
+            </button>
+
+            <button
+              type="button"
               onClick={abrirNovoFuncionario}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white transition shadow-xs"
             >
