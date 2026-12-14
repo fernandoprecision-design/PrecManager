@@ -220,8 +220,15 @@ function calcularStatusVencimentoRH(dataValidadeStr) {
   };
 }
 
+export const TIPOS_VINCULO_RH = [
+  'Próprio (CNPJ)',
+  'PJ',
+  'Terceiro (Empresa Terceira)',
+];
+
 export default function ModuloRH({
   userProfile,
+  empresas = [],
   empreendimentos = [],
   notify,
   abrirDownload,
@@ -234,13 +241,29 @@ export default function ModuloRH({
   // Filtros
   const [buscaFunc, setBuscaFunc] = useState('');
   const [filtroStatusFunc, setFiltroStatusFunc] = useState('ATIVOS');
+  const [filtroVinculoFunc, setFiltroVinculoFunc] = useState('TODOS');
+  const [filtroEmpresaFuncId, setFiltroEmpresaFuncId] = useState('TODAS');
   const [filtroCategoriaDoc, setFiltroCategoriaDoc] = useState('TODAS');
   const [filtroFaixaAlerta, setFiltroFaixaAlerta] = useState('TODOS');
   const [filtroFuncDocId, setFiltroFuncDocId] = useState('TODOS');
 
+  // Modal Rápido de Nova Empresa na Base Unificada (a partir do RH)
+  const [modalNovaEmpRHOpen, setModalNovaEmpRHOpen] = useState(false);
+  const [novaEmpDestino, setNovaEmpDestino] = useState('PROPRIA'); // 'PROPRIA' | 'TERCEIRA'
+  const [novaEmpNome, setNovaEmpNome] = useState('');
+  const [novaEmpCnpj, setNovaEmpCnpj] = useState('');
+  const [novaEmpTelefone, setNovaEmpTelefone] = useState('');
+  const [novaEmpCidade, setNovaEmpCidade] = useState('');
+  const [empresasLocaisRH, setEmpresasLocaisRH] = useState([]);
+  const [salvandoNovaEmpRH, setSalvandoNovaEmpRH] = useState(false);
+
   // Modal Cadastro / Edição Completa de Funcionário
   const [modalFuncOpen, setModalFuncOpen] = useState(false);
   const [editFuncId, setEditFuncId] = useState(null);
+  const [fTipoVinculo, setFTipoVinculo] = useState(TIPOS_VINCULO_RH[0]);
+  const [fEmpresaPropriaId, setFEmpresaPropriaId] = useState('');
+  const [fEmpresaTerceiraId, setFEmpresaTerceiraId] = useState('');
+  const [fCnpjPj, setFCnpjPj] = useState('');
   const [fNome, setFNome] = useState('');
   const [fCpf, setFCpf] = useState('');
   const [fRg, setFRg] = useState('');
@@ -289,13 +312,25 @@ export default function ModuloRH({
   const [dFile, setDFile] = useState(null);
   const [salvandoDoc, setSalvandoDoc] = useState(false);
 
+  const listaEmpresasBase = useMemo(() => {
+    const mapa = new Map();
+    (empresas || []).forEach((e) => mapa.set(e.id, e));
+    (empresasLocaisRH || []).forEach((e) => mapa.set(e.id, e));
+    return Array.from(mapa.values()).sort((a, b) =>
+      (a.nome || '').localeCompare(b.nome || '', 'pt-BR')
+    );
+  }, [empresas, empresasLocaisRH]);
+
   const carregarRH = useCallback(async () => {
     setLoading(true);
     try {
-      const [snapFuncs, snapDocs] = await Promise.all([
+      const [snapFuncs, snapDocs, snapEmps] = await Promise.all([
         getDocs(collection(db, 'rh_funcionarios')),
         getDocs(collection(db, 'rh_documentos')),
+        getDocs(collection(db, 'empresas')),
       ]);
+      const listaE = snapEmps.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setEmpresasLocaisRH(listaE);
       const listaF = snapFuncs.docs.map((d) => ({ id: d.id, ...d.data() }));
       const listaD = snapDocs.docs.map((d) => ({ id: d.id, ...d.data() }));
       listaF.sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
@@ -343,6 +378,16 @@ export default function ModuloRH({
           : filtroStatusFunc === 'ATIVOS'
           ? f.status !== 'Desligado'
           : f.status === filtroStatusFunc;
+
+      const vinculoAtual = f.tipoVinculo || 'Próprio (CNPJ)';
+      const matchVinculo =
+        filtroVinculoFunc === 'TODOS' || vinculoAtual === filtroVinculoFunc;
+
+      const matchEmpresa =
+        filtroEmpresaFuncId === 'TODAS' ||
+        f.empresaPropriaId === filtroEmpresaFuncId ||
+        f.empresaTerceiraId === filtroEmpresaFuncId;
+
       const termo = buscaFunc.toLowerCase();
       const matchBusca =
         !termo ||
@@ -350,10 +395,13 @@ export default function ModuloRH({
         (f.cpf || '').toLowerCase().includes(termo) ||
         (f.cargo || '').toLowerCase().includes(termo) ||
         (f.matricula || '').toLowerCase().includes(termo) ||
+        (f.empresaPropriaNome || '').toLowerCase().includes(termo) ||
+        (f.empresaTerceiraNome || '').toLowerCase().includes(termo) ||
+        (f.cnpjPj || '').toLowerCase().includes(termo) ||
         (f.obraAtualNome || '').toLowerCase().includes(termo);
-      return matchStatus && matchBusca;
+      return matchStatus && matchVinculo && matchEmpresa && matchBusca;
     });
-  }, [funcionarios, filtroStatusFunc, buscaFunc]);
+  }, [funcionarios, filtroStatusFunc, filtroVinculoFunc, filtroEmpresaFuncId, buscaFunc]);
 
   const docsFiltrados = useMemo(() => {
     return docsComStatus.filter((d) => {
@@ -401,6 +449,10 @@ export default function ModuloRH({
   /* --- CRUD Funcionários --- */
   const abrirNovoFuncionario = () => {
     setEditFuncId(null);
+    setFTipoVinculo(TIPOS_VINCULO_RH[0]);
+    setFEmpresaPropriaId(listaEmpresasBase[0]?.id || '');
+    setFEmpresaTerceiraId('');
+    setFCnpjPj('');
     setFNome('');
     setFCpf('');
     setFRg('');
@@ -434,6 +486,10 @@ export default function ModuloRH({
 
   const abrirEditarFuncionario = (f) => {
     setEditFuncId(f.id);
+    setFTipoVinculo(f.tipoVinculo || TIPOS_VINCULO_RH[0]);
+    setFEmpresaPropriaId(f.empresaPropriaId || '');
+    setFEmpresaTerceiraId(f.empresaTerceiraId || '');
+    setFCnpjPj(f.cnpjPj || '');
     setFNome(f.nome || '');
     setFCpf(f.cpf || '');
     setFRg(f.rg || '');
@@ -465,6 +521,55 @@ export default function ModuloRH({
     setModalFuncOpen(true);
   };
 
+  const abrirModalNovaEmpresaRH = (destino = 'PROPRIA') => {
+    setNovaEmpDestino(destino);
+    setNovaEmpNome('');
+    setNovaEmpCnpj('');
+    setNovaEmpTelefone('');
+    setNovaEmpCidade('');
+    setModalNovaEmpRHOpen(true);
+  };
+
+  const handleSalvarNovaEmpresaRH = async (e) => {
+    e.preventDefault();
+    if (!novaEmpNome.trim()) {
+      notify?.('Informe o nome / razão social da empresa.', 'error');
+      return;
+    }
+    setSalvandoNovaEmpRH(true);
+    try {
+      const novoRef = await addDoc(collection(db, 'empresas'), {
+        nome: novaEmpNome.trim(),
+        cnpj: novaEmpCnpj.trim(),
+        telefone: novaEmpTelefone.trim(),
+        cidade: novaEmpCidade.trim(),
+        criadoPorId: userProfile?.id || '',
+        criadoPorNome: userProfile?.nome || 'RH',
+        criadoEm: serverTimestamp(),
+      });
+      const novaEmpObj = {
+        id: novoRef.id,
+        nome: novaEmpNome.trim(),
+        cnpj: novaEmpCnpj.trim(),
+        telefone: novaEmpTelefone.trim(),
+        cidade: novaEmpCidade.trim(),
+      };
+      setEmpresasLocaisRH((prev) => [...prev, novaEmpObj]);
+      if (novaEmpDestino === 'TERCEIRA') {
+        setFEmpresaTerceiraId(novoRef.id);
+      } else {
+        setFEmpresaPropriaId(novoRef.id);
+      }
+      setModalNovaEmpRHOpen(false);
+      notify?.(`Empresa "${novaEmpNome.trim()}" cadastrada na base unificada!`);
+    } catch (err) {
+      console.error('Erro ao cadastrar empresa pelo RH:', err);
+      notify?.('Erro ao cadastrar empresa: ' + (err.message || err.code), 'error');
+    } finally {
+      setSalvandoNovaEmpRH(false);
+    }
+  };
+
   const handleSalvarFuncionario = async (e) => {
     e.preventDefault();
     if (!fNome.trim() || !fCargo.trim() || !fDataAdmissao) {
@@ -474,7 +579,25 @@ export default function ModuloRH({
     setSalvandoFunc(true);
     try {
       const obraObj = empreendimentos.find((o) => o.id === fObraAtualId);
+      const empPropObj = listaEmpresasBase.find((e) => e.id === fEmpresaPropriaId);
+      const empTercObj = listaEmpresasBase.find((e) => e.id === fEmpresaTerceiraId);
       const payload = {
+        tipoVinculo: fTipoVinculo,
+        empresaPropriaId: fTipoVinculo === 'Próprio (CNPJ)' ? fEmpresaPropriaId : '',
+        empresaPropriaNome:
+          fTipoVinculo === 'Próprio (CNPJ)'
+            ? empPropObj
+              ? `${empPropObj.nome}${empPropObj.cnpj ? ` (${empPropObj.cnpj})` : ''}`
+              : ''
+            : '',
+        empresaTerceiraId: fTipoVinculo === 'Terceiro (Empresa Terceira)' ? fEmpresaTerceiraId : '',
+        empresaTerceiraNome:
+          fTipoVinculo === 'Terceiro (Empresa Terceira)'
+            ? empTercObj
+              ? `${empTercObj.nome}${empTercObj.cnpj ? ` (${empTercObj.cnpj})` : ''}`
+              : ''
+            : '',
+        cnpjPj: fTipoVinculo === 'PJ' ? fCnpjPj.trim() : '',
         nome: fNome.trim(),
         cpf: fCpf.trim(),
         rg: fRg.trim(),
@@ -809,19 +932,47 @@ export default function ModuloRH({
           </div>
 
           {subTab === 'FUNCIONARIOS' ? (
-            <select
-              value={filtroStatusFunc}
-              onChange={(e) => setFiltroStatusFunc(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
-            >
-              <option value="ATIVOS">Ativos / Experiência / Férias / Afastados</option>
-              <option value="TODOS">Todos (Incluindo Desligados)</option>
-              {STATUS_FUNCIONARIO.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={filtroVinculoFunc}
+                onChange={(e) => setFiltroVinculoFunc(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+              >
+                <option value="TODOS">Todos os Vínculos (CNPJ / PJ / Terceiros)</option>
+                {TIPOS_VINCULO_RH.map((tv) => (
+                  <option key={tv} value={tv}>
+                    {tv}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={filtroEmpresaFuncId}
+                onChange={(e) => setFiltroEmpresaFuncId(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+              >
+                <option value="TODAS">Todas as Empresas / CNPJs da Base</option>
+                {listaEmpresasBase.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.nome} {emp.cnpj ? `(${emp.cnpj})` : ''}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={filtroStatusFunc}
+                onChange={(e) => setFiltroStatusFunc(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+              >
+                <option value="ATIVOS">Ativos / Experiência / Férias / Afastados</option>
+                <option value="TODOS">Todos (Incluindo Desligados)</option>
+                {STATUS_FUNCIONARIO.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </>
           ) : (
             <>
               <select
@@ -939,7 +1090,10 @@ export default function ModuloRH({
                             {f.cargo} {f.departamento ? `• ${f.departamento}` : ''}
                           </p>
                           <p className="text-[11px] text-slate-500">
-                            {f.cpf ? `CPF: ${f.cpf}` : ''}
+                            <strong className="text-[#2B547E]">{f.tipoVinculo || 'Próprio (CNPJ)'}</strong>
+                            {f.empresaPropriaNome ? ` • ${f.empresaPropriaNome}` : ''}
+                            {f.empresaTerceiraNome ? ` • Terceira: ${f.empresaTerceiraNome}` : ''}
+                            {f.cnpjPj ? ` • CNPJ PJ: ${f.cnpjPj}` : ''}
                             {f.obraAtualNome ? ` • Obra: ${f.obraAtualNome}` : ''}
                           </p>
                         </td>
@@ -1182,6 +1336,20 @@ export default function ModuloRH({
                     <span className="font-semibold text-slate-800">
                       {fichaFuncModal.escalaTrabalho}
                       {fichaFuncModal.horarioDetalhe ? ` (${fichaFuncModal.horarioDetalhe})` : ''}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Tipo de Vínculo</span>
+                    <span className="font-bold text-[#2B547E]">
+                      {fichaFuncModal.tipoVinculo || 'Próprio (CNPJ)'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Empresa / CNPJ / Terceira</span>
+                    <span className="font-semibold text-slate-800">
+                      {fichaFuncModal.empresaPropriaNome ||
+                        fichaFuncModal.empresaTerceiraNome ||
+                        (fichaFuncModal.cnpjPj ? `PJ • CNPJ: ${fichaFuncModal.cnpjPj}` : '—')}
                     </span>
                   </div>
                   <div>
@@ -1476,6 +1644,96 @@ export default function ModuloRH({
                   </div>
 
                   <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Tipo de Vínculo *
+                    </label>
+                    <select
+                      value={fTipoVinculo}
+                      onChange={(e) => setFTipoVinculo(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    >
+                      {TIPOS_VINCULO_RH.map((tv) => (
+                        <option key={tv} value={tv}>
+                          {tv}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {fTipoVinculo === 'Próprio (CNPJ)' && (
+                    <div className="sm:col-span-2">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Empresa / CNPJ Próprio (Cadastro Unificado)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => abrirModalNovaEmpresaRH('PROPRIA')}
+                          className="text-[11px] font-semibold text-[#2B547E] hover:underline"
+                        >
+                          + Cadastrar Empresa
+                        </button>
+                      </div>
+                      <select
+                        value={fEmpresaPropriaId}
+                        onChange={(e) => setFEmpresaPropriaId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                      >
+                        <option value="">Selecione a empresa / CNPJ...</option>
+                        {listaEmpresasBase.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.nome} {emp.cnpj ? `• CNPJ: ${emp.cnpj}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {fTipoVinculo === 'Terceiro (Empresa Terceira)' && (
+                    <div className="sm:col-span-2">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Empresa Terceira Contratada (Cadastro Unificado)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => abrirModalNovaEmpresaRH('TERCEIRA')}
+                          className="text-[11px] font-semibold text-[#2B547E] hover:underline"
+                        >
+                          + Cadastrar Empresa
+                        </button>
+                      </div>
+                      <select
+                        value={fEmpresaTerceiraId}
+                        onChange={(e) => setFEmpresaTerceiraId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                      >
+                        <option value="">Selecione a empresa terceira...</option>
+                        {listaEmpresasBase.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.nome} {emp.cnpj ? `• CNPJ: ${emp.cnpj}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {fTipoVinculo === 'PJ' && (
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        CNPJ do Prestador PJ
+                      </label>
+                      <input
+                        type="text"
+                        value={fCnpjPj}
+                        onChange={(e) => setFCnpjPj(e.target.value)}
+                        placeholder="00.000.000/0001-00"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
+                      />
+                    </div>
+                  )}
+
+                  <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
                       Obra / Frente Alocada
                     </label>
@@ -1756,6 +2014,95 @@ export default function ModuloRH({
                   className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] disabled:bg-zinc-400 text-white"
                 >
                   {salvandoFunc ? 'Salvando...' : 'Salvar Funcionário'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL NOVA EMPRESA NA BASE UNIFICADA (RH) */}
+      {modalNovaEmpRHOpen && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-[#2D2E32] text-white border-b-2 border-[#2B547E] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Cadastrar Empresa na Base Unificada</h3>
+                <p className="text-xs text-slate-300">
+                  Disponível para o RH e demais módulos do portal.
+                </p>
+              </div>
+              <button
+                onClick={() => setModalNovaEmpRHOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarNovaEmpresaRH} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Razão Social / Nome da Empresa *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={novaEmpNome}
+                  onChange={(e) => setNovaEmpNome(e.target.value)}
+                  placeholder="Ex: Empresa Terceira / CNPJ"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">CNPJ</label>
+                <input
+                  type="text"
+                  value={novaEmpCnpj}
+                  onChange={(e) => setNovaEmpCnpj(e.target.value)}
+                  placeholder="00.000.000/0001-00"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Telefone</label>
+                  <input
+                    type="text"
+                    value={novaEmpTelefone}
+                    onChange={(e) => setNovaEmpTelefone(e.target.value)}
+                    placeholder="(12) 99999-9999"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Cidade / UF</label>
+                  <input
+                    type="text"
+                    value={novaEmpCidade}
+                    onChange={(e) => setNovaEmpCidade(e.target.value)}
+                    placeholder="Ex: Cruzeiro - SP"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalNovaEmpRHOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={salvandoNovaEmpRH}
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#2B547E] hover:bg-[#224365] text-white"
+                >
+                  {salvandoNovaEmpRH ? 'Salvando...' : 'Salvar Empresa'}
                 </button>
               </div>
             </form>
